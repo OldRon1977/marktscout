@@ -139,7 +139,7 @@ func TestUnbekanntesModellUndGeloeschteAnzeige(t *testing.T) {
 func TestSuchURL(t *testing.T) {
 	u := SuchURL(Suche{Suchbegriff: "Mazda 6", Lat: 51.18, Lon: 5.96, RadiusKm: 80, PreisMax: 6000,
 		Filter: fahrzeug.Filter{Kraftstoff: []string{"benzin", "hybrid"}, Getriebe: "schaltung", Aufbau: []string{"kombi", "suv"}, KmMax: 200000}}, 2)
-	for _, teil := range []string{"/lst/mazda/6?", "fuel=B%2C2%2C3", "gear=M", "body=5%2C4", "kmto=200000", "priceto=6000", "zipr=80", "page=2", "cy=D%2CNL"} {
+	for _, teil := range []string{"/lst/mazda/mazda6?", "fuel=B%2C2%2C3", "gear=M", "body=5%2C4", "kmto=200000", "priceto=6000", "zipr=80", "page=2", "cy=D%2CNL"} {
 		if !strings.Contains(u, teil) {
 			t.Errorf("%s fehlt in %s", teil, u)
 		}

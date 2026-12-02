@@ -174,7 +174,7 @@ func codes(werte []string, tabelle map[string][]string) string {
 }
 
 // Pfad bildet „Marke Modell“ auf den Suchpfad ab: „ford focus“ → /ford/focus,
-// „mazda 6“ → /mazda/6, „land rover freelander“ ist nicht abbildbar (Marke mit Leerzeichen
+// „mazda 6“ → /mazda/mazda6, „land rover freelander“ ist nicht abbildbar (Marke mit Leerzeichen
 // als „land-rover freelander“ angeben).
 func Pfad(suchbegriff string) string {
 	w := strings.Fields(strings.ToLower(suchbegriff))
@@ -184,8 +184,15 @@ func Pfad(suchbegriff string) string {
 	case 1:
 		return "/" + url.PathEscape(w[0])
 	}
-	return "/" + url.PathEscape(w[0]) + "/" + url.PathEscape(strings.Join(w[1:], "-"))
+	modell := strings.Join(w[1:], "-")
+	// Mazda-Modelle mit Nummer heißen im Pfad „mazda6“, „mazda3“; „/mazda/6“ ist unbekannt.
+	if w[0] == "mazda" && nurZiffern.MatchString(modell) {
+		modell = "mazda" + modell
+	}
+	return "/" + url.PathEscape(w[0]) + "/" + url.PathEscape(modell)
 }
+
+var nurZiffern = regexp.MustCompile(`^\d+$`)
 
 // SuchURL baut die Adresse einer Ergebnisseite (seite ab 1).
 func SuchURL(s Suche, seite int) string {

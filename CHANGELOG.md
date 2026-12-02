@@ -14,6 +14,7 @@ Deutsch: [CHANGELOG.de.md](CHANGELOG.de.md)
 - Import and export a search profile as text template, instructions for chat language models
 - Optional language model connection (Google Gemini, Anthropic Claude, OpenAI): fill in template, rate listings
 - Data file: vehicle data and ratings; backup copy before the extension
+- AutoScout24: Mazda models with a number in the path as "mazda6"
 - marktplaats.nl paging test adapted to short result pages
 
 ## 0.1.0 – 2026-11-14

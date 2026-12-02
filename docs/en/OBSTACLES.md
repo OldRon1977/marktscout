@@ -27,6 +27,7 @@ Deutsch: [../de/HUERDEN.md](../de/HUERDEN.md)
 ## AutoScout24
 
 - **Dutch postcode on autoscout24.de** (`zip=6049`, also with `zipc=NL`) is interpreted as German postcode 46049 (Oberhausen). Dutch postcodes are looked up via autoscout24.nl; the search uses `lat`/`lon`.
+- **Mazda models with a number** (`/lst/mazda/6`, `/lst/mazda/mazda-6`) are unknown; the path is `/lst/mazda/mazda6`.
 - **Free-text search**: the search only knows make/model in the path. Terms like "focus wagon" without a make return no result data.
 
 ## mobile.de

@@ -27,6 +27,7 @@ English: [../en/OBSTACLES.md](../en/OBSTACLES.md)
 ## AutoScout24
 
 - **Niederländische Postleitzahl bei autoscout24.de** (`zip=6049`, auch mit `zipc=NL`) wird als deutsche PLZ 46049 (Oberhausen) gedeutet. Ortung niederländischer Postleitzahlen über autoscout24.nl; gesucht wird mit `lat`/`lon`.
+- **Mazda-Modelle mit Nummer** (`/lst/mazda/6`, `/lst/mazda/mazda-6`) sind unbekannt; der Pfad lautet `/lst/mazda/mazda6`.
 - **Freitextsuche**: Die Suche kennt nur Marke/Modell im Pfad. Suchbegriffe wie „focus wagon“ ohne Marke liefern keine Ergebnisdaten.
 
 ## mobile.de
