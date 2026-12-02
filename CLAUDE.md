@@ -4,11 +4,13 @@
 
 Wird bei jedem Arbeitsschritt überschrieben, nicht ergänzt.
 
-- Funktionsumfang laut Anforderungen umgesetzt, alle Go- und Playwright-Tests grün, Gegenprobe (gezielte Verfälschung) rot.
-- Version 0.1.0 ist das aktuelle Release (Tag `v0.1.0`, vom Release-Job angelegt): beide Programmdateien, `SHA256SUMS`.
+- Version 0.1.0 ist das aktuelle Release (Tag `v0.1.0`). Branch `auto-suche`: Autosuche (Fahrzeugfilter, Heimat/Entfernung, AutoScout24, Motorregeln), Textvorlage (Anleitung für ChatGPT); Changelog-Abschnitt „Unveröffentlicht“.
+- Alle Go- und Playwright-Tests grün; Gegenprobe der neuen Tests (gezielte Verfälschung) rot.
 - `main` geschützt: Änderungen nur per Branch und PR, Prüfungen test (ubuntu/windows), ui, build müssen grün sein.
 - Release-Job in der CI: Tag `v*` → Tests, Build, GitHub-Release mit Notiz aus beiden Changelogs (`scripts/release-notes.sh`). Ablauf in `CONTRIBUTING.de.md`.
-- Keine Sprachmodell-Anbindung; nur auf ausdrücklichen Auftrag des Nutzers einbauen.
+- Kein eingebautes Sprachmodell: Der Nutzer hat die Anbindung (Vorlage ausfüllen, Anzeigen bewerten) wieder ausbauen lassen; nur auf ausdrücklichen Auftrag erneut einbauen.
+- Programmordner des Nutzers: `~/Dokumente/Projekte/Marktscout` (außerhalb des Repos, per Syncthing abgeglichen); nach jedem Build beide Programmdateien dorthin kopieren, Instanz vorher sauber beenden.
+- Datenformat nur ergänzen (Spalten/Tabellen hinzufügen), damit 0.1.0 die Datei weiter liest; vor der Ergänzung Sicherungskopie.
 - Nicht von Hand geprüft: Tray/Meldung/Ton unter Windows, Start von FAT32/exFAT-Stick.
 - Aufbau: `docs/de/AUFBAU.md`; Seiten: `docs/de/SEITEN.md`; Hürden: `docs/de/HUERDEN.md`.
 

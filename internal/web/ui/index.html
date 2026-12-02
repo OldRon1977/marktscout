@@ -20,6 +20,7 @@
 <div class="rahmen">
   <nav class="seitenleiste" aria-label="Suchaufträge">
     <button type="button" id="btn-neu" class="haupt">+ Neuer Suchauftrag</button>
+    <button type="button" id="btn-vorlage" class="leise">Auftrag aus Vorlage …</button>
     <ul id="auftragsliste" class="auftragsliste"></ul>
   </nav>
 
@@ -41,6 +42,7 @@
           <button type="button" id="btn-suchen" class="haupt">Jetzt suchen</button>
           <button type="button" id="btn-status">Status prüfen</button>
           <button type="button" id="btn-bearbeiten">Bearbeiten</button>
+          <button type="button" id="btn-als-vorlage">Als Vorlage</button>
           <button type="button" id="btn-loeschen" class="gefahr">Löschen</button>
         </div>
       </div>
@@ -57,8 +59,62 @@
         <div id="f-fehler" class="fehlerkasten" role="alert" hidden></div>
         <fieldset>
           <legend>Suche</legend>
+          <label>Art des Auftrags
+            <select id="f-art">
+              <option value="allgemein">Allgemein</option>
+              <option value="auto">Auto</option>
+            </select>
+          </label>
           <label>Name <input name="name" id="f-name" placeholder="z. B. RTX 2080"></label>
           <label>Suchbegriff <input name="suchbegriff" id="f-suchbegriff" required placeholder="rtx 2080"></label>
+          <p id="f-suchbegriff-hilfe" class="leise-text">Mehrere Suchbegriffe durch Komma trennen; jeder läuft als eigene Suche.</p>
+        </fieldset>
+
+        <fieldset id="f-auto" hidden>
+          <legend>Auto</legend>
+          <div class="zeile">
+            <label>Heimat Land <select id="f-heimat-land"><option value="NL">NL</option><option value="DE">DE</option></select></label>
+            <label>Heimat-Postleitzahl <input id="f-heimat-plz" placeholder="6049" maxlength="7"></label>
+            <button type="button" id="btn-heimat">Heimat ermitteln</button>
+          </div>
+          <p id="f-heimat-info" class="leise-text"></p>
+          <div class="zeile">
+            <label>Höchstentfernung km (Luftlinie) <input id="f-maxentfernung" type="number" min="0" max="1000" value="0"></label>
+            <label class="haken"><input type="checkbox" id="f-autoscout24"> AutoScout24 (Deutschland und Niederlande, um die Heimat)</label>
+          </div>
+          <div class="gruppe-haken" role="group" aria-label="Kraftstoff">
+            <span class="leise-text">Kraftstoff</span>
+            <label class="haken"><input type="checkbox" name="kraftstoff" value="benzin"> Benzin</label>
+            <label class="haken"><input type="checkbox" name="kraftstoff" value="diesel"> Diesel</label>
+            <label class="haken"><input type="checkbox" name="kraftstoff" value="hybrid"> Hybrid</label>
+            <label class="haken"><input type="checkbox" name="kraftstoff" value="elektro"> Elektro</label>
+            <label class="haken"><input type="checkbox" name="kraftstoff" value="lpg"> LPG</label>
+            <label class="haken"><input type="checkbox" name="kraftstoff" value="cng"> CNG</label>
+          </div>
+          <div class="zeile">
+            <label>Getriebe <select id="f-getriebe"><option value="">egal</option><option value="schaltung">Schaltung</option><option value="automatik">Automatik</option></select></label>
+            <label>Erstzulassung von <input id="f-ezvon" type="number" min="1900" max="2100" placeholder="2010"></label>
+            <label>Erstzulassung bis <input id="f-ezbis" type="number" min="1900" max="2100" placeholder="2016"></label>
+            <label>Kilometer bis <input id="f-kmmax" type="number" min="0" step="1000" placeholder="leer = egal"></label>
+          </div>
+          <div class="gruppe-haken" role="group" aria-label="Aufbau">
+            <span class="leise-text">Aufbau</span>
+            <label class="haken"><input type="checkbox" name="aufbau" value="kombi"> Kombi</label>
+            <label class="haken"><input type="checkbox" name="aufbau" value="suv"> SUV</label>
+            <label class="haken"><input type="checkbox" name="aufbau" value="fliessheck"> Fließheck</label>
+            <label class="haken"><input type="checkbox" name="aufbau" value="kleinwagen"> Kleinwagen</label>
+            <label class="haken"><input type="checkbox" name="aufbau" value="limousine"> Limousine</label>
+            <label class="haken"><input type="checkbox" name="aufbau" value="van"> Van</label>
+            <label class="haken"><input type="checkbox" name="aufbau" value="cabrio"> Cabrio</label>
+            <label class="haken"><input type="checkbox" name="aufbau" value="coupe"> Coupé</label>
+          </div>
+          <label>Bevorzugte Motoren (eine Regel je Zeile)
+            <textarea id="f-motor-bevorzugt" rows="4" placeholder="Ford Focus 1.6 Ti-VCT 105ps/125ps&#10;Toyota 1.6/1.8 Valvematic/VVT-i"></textarea>
+          </label>
+          <p class="leise-text">Alle Bausteine einer Regel müssen passen; „/“ trennt Alternativen. „1.6“ = Hubraum, „125ps“ = Leistung, „2010-2014“ = Baujahre, sonst ein Wort.</p>
+          <label class="haken"><input type="checkbox" id="f-motor-nur"> Nur bevorzugte Motoren zeigen</label>
+          <label>Motor-Ausschlusswörter (durch Komma getrennt) <input id="f-motor-ausschluss" placeholder="EcoBoost, PureTech, THP, TSI, PowerShift, DSG"></label>
+          <label>Pluspunkte (durch Komma getrennt) <input id="f-plus" placeholder="Zahnriemen neu, distributieriem vervangen, Scheckheft, onderhoudshistorie"></label>
         </fieldset>
 
         <fieldset>
@@ -121,6 +177,13 @@
         </fieldset>
 
         <fieldset>
+          <legend>Notiz</legend>
+          <label>Suchbeschreibung in eigenen Worten
+            <textarea id="f-beschreibung" rows="4"></textarea>
+          </label>
+        </fieldset>
+
+        <fieldset>
           <legend>Ausführung</legend>
           <div class="zeile">
             <label>Intervall Minuten <input id="f-intervall" type="number" min="0" step="5" value="0"></label>
@@ -151,6 +214,26 @@
     <p id="e-info" class="leise-text"></p>
     <div class="knopfreihe">
       <button type="submit" class="haupt">Schließen</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-vorlage" aria-labelledby="v-titel">
+  <form method="dialog" id="vorlageform" class="vorlage">
+    <h2 id="v-titel">Auftrag aus Vorlage</h2>
+    <p class="leise-text">Vorlage ausfüllen (von Hand oder mit einem Chat-Sprachmodell) und hier einfügen. Für ChatGPT: „Anleitung kopieren“, im Chat einfügen, die eigene Suchbeschreibung darunter schreiben, die Antwort hier einfügen.</p>
+    <div class="knopfreihe">
+      <button type="button" id="btn-v-leer">Leere Vorlage</button>
+      <button type="button" id="btn-v-anleitung">Anleitung für ChatGPT kopieren</button>
+      <button type="button" id="btn-v-kopieren">Text kopieren</button>
+    </div>
+    <label>Vorlage <textarea id="v-text" rows="18" spellcheck="false"></textarea></label>
+    <div id="v-fehler" class="fehlerkasten" role="alert" hidden></div>
+    <p id="v-info" class="leise-text" aria-live="polite"></p>
+    <div class="knopfreihe">
+      <button type="button" id="btn-v-neu" class="haupt">Als neuen Auftrag anlegen</button>
+      <button type="button" id="btn-v-ersetzen" hidden>Diesen Auftrag ersetzen</button>
+      <button type="submit" value="zu">Schließen</button>
     </div>
   </form>
 </dialog>

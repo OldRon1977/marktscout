@@ -13,6 +13,7 @@ English: [../en/USAGE.md](../en/USAGE.md)
 - Im Infobereich (Tray) erscheint eine Lupe mit „Öffnen“ und „Beenden“.
 - Ein zweiter Start öffnet nur die Oberfläche der laufenden Instanz.
 - Daten liegen im Ordner `daten` neben der Programmdatei: `marktscout.db` (Suchaufträge, Anzeigen, Einstellungen) und `logs/`. Auf dem USB-Stick bleiben sie beim Programm.
+- Version 0.2 legt beim ersten Start `marktscout.db.vor-0.2.sicherung` an. Rückkehr zu 0.1.0: Programmdatei 0.1.0 starten; sie liest die Datei weiter. Für den exakten alten Stand die Sicherung in `marktscout.db` umbenennen.
 - Beenden: Tray → „Beenden“ oder in der Oberfläche „Programm beenden“. Das Schließen des Browserfensters beendet das Programm nicht.
 
 Startoptionen:
@@ -29,7 +30,8 @@ Startoptionen:
 
 „+ Neuer Suchauftrag“ öffnet das Formular.
 
-- **Suchbegriff:** wird an beide Seiten übergeben und für die Einstufung im Anzeigentext gesucht.
+- **Art des Auftrags:** Allgemein oder Auto. Bei Auto erscheint der Abschnitt „Auto“.
+- **Suchbegriff:** wird an die Seiten übergeben und für die Einstufung im Anzeigentext gesucht. Mehrere Suchbegriffe durch Komma trennen; jeder läuft als eigene Suche. Bei Autos als „Marke Modell“ (z. B. `ford focus, toyota avensis`); leer = alle Marken, nur über die Filter.
 - **Orte Deutschland:** Ortsname oder Postleitzahl eingeben, Vorschlag mit Maus oder Pfeiltasten + Enter wählen. Umkreis je Ort änderbar.
 - **Orte Niederlande:** vierstellige Postleitzahl (z. B. 5911 Venlo, 6041 Roermond), „Hinzufügen“ oder Enter.
 - **Preis:**
@@ -44,15 +46,42 @@ Startoptionen:
   - *Titel filtern, Text markieren:* Treffer im Titel blendet aus
   - *hart filtern:* Treffer in Titel oder Text blendet aus
   - Verneinte Stellen („kein Tausch“, „nicht defekt“, „Tausch nicht möglich“) zählen nicht.
+- **Notiz:** Suchbeschreibung in eigenen Worten.
 - **Intervall:** Minuten zwischen zwei automatischen Suchen (0 = aus, sonst ab 10).
 - **Seiten je Ort:** Höchstzahl gelesener Ergebnisseiten je Ort (kleinanzeigen.de 25, marktplaats.nl 100 Treffer je Seite).
+
+### Auto
+
+- **Heimat:** Land und Postleitzahl, „Heimat ermitteln“. Setzt die Höchstentfernung auf 100 km, wenn keine eingetragen ist.
+- **Höchstentfernung km (Luftlinie):** Anzeigen weiter weg werden ausgeblendet. Straßenentfernung ist meist 20–30 % länger.
+- **AutoScout24:** sucht in Deutschland und den Niederlanden um die Heimat, Umkreis = Höchstentfernung. Suchbegriffe müssen dafür „Marke Modell“ sein.
+- **Kraftstoff, Getriebe, Erstzulassung, Kilometer, Aufbau:** werden an die Seiten übergeben und danach an den Fahrzeugdaten geprüft. Fließheck: Seiten ohne eigene Angabe führen Fließhecks als Kleinwagen (kleinanzeigen.de auch als Limousine).
+- **Bevorzugte Motoren:** eine Regel je Zeile, alle Bausteine müssen passen, „/“ trennt Alternativen:
+  - Wort (`Ti-VCT`, `Valvematic`, `Ford`) – gesucht in Marke, Modell, Motorbezeichnung, Titel und Text
+  - Hubraum `1.6` – Angabe „1.6“/„1,6“ oder Hubraum der Seite
+  - Leistung `125ps` – Leistung der Seite ±3 PS oder Angabe im Text
+  - Baujahre `2010-2014`
+  - Beispiel: `Ford Focus 1.6 Ti-VCT 105ps/125ps`
+- **Nur bevorzugte Motoren zeigen:** blendet Anzeigen ohne passende Regel aus.
+- **Motor-Ausschlusswörter** (`EcoBoost, PureTech, PowerShift`): im Titel oder in der Motorbezeichnung blenden sie aus, im Text werden sie markiert.
+- **Pluspunkte** (`Zahnriemen neu, distributieriem vervangen, Scheckheft`): grün markiert und als Kennzeichnung gezeigt.
+
+### Vorlage
+
+„Auftrag aus Vorlage …“ in der Seitenleiste, „Als Vorlage“ beim gewählten Auftrag.
+
+1. „Leere Vorlage“ setzt die Vorlage mit Erklärungen ein.
+2. Mit ChatGPT o. Ä.: „Anleitung für ChatGPT kopieren“, im Chat einfügen, die eigene Suchbeschreibung darunter schreiben, die Antwort komplett in das Feld „Vorlage“ einfügen. Text vor und nach dem Codeblock wird ignoriert.
+3. „Als neuen Auftrag anlegen“ bzw. „Diesen Auftrag ersetzen“. Fehler erscheinen mit Zeilennummer. Deutsche Orte als Postleitzahl angeben.
 
 ## Ergebnisliste
 
 - „Jetzt suchen“ startet die Suche, Fortschritt oben in der Kopfzeile. Danach werden die Anzeigentexte der Treffer geladen, die Preis- und Titelprüfung bestehen.
-- Gruppiert nach Ort der Anzeige (Deutschland, dann Niederlande, alphabetisch), innerhalb nach Preis; Anzeigen ohne Betrag am Ende.
+- Gruppiert nach Ort der Anzeige (Deutschland, dann Niederlande, alphabetisch; mit Heimat nach Entfernung), innerhalb nach Preis; Anzeigen ohne Betrag am Ende.
+- Autos: Zeile mit Fahrzeugdaten, Entfernung als Luftlinie ab Heimat, Kennzeichnungen „Motor bevorzugt“ / „Motor ausgeschlossen“ / „Motor nicht bewertet“ und „+ Pluspunkt“.
+- Anzeigen, die nicht mehr online sind, werden ausgeblendet (Grund „nicht mehr online“). Ein Suchlauf prüft Anzeigen, die er nicht mehr findet, automatisch nach.
 - Kennzeichnungen: Quelle, neu, reserviert (nur marktplaats.nl), gelöscht, Preiseinordnung, „nur Vergleich“ (Suchbegriff nur verglichen, z. B. „fast wie eine RTX 2080“), „zweifelhaft“, „Ausschlusswort“.
-- Hervorhebungen im Text: rot Ausschlusswort, grau verneintes Ausschlusswort, blau Suchbegriff/Pflichtwort, gelb Suchbegriff als Vergleich.
+- Hervorhebungen im Text: rot Ausschlusswort und Motor-Ausschlusswort, grün Pluspunkt, grau verneintes Ausschlusswort, blau Suchbegriff/Pflichtwort, gelb Suchbegriff als Vergleich.
 - „Ausgeblendete zeigen“: zeigt ausgeblendete Anzeigen mit Grund.
 - „Status prüfen“ (oben für alle, an der Karte für eine): ruft die Anzeige erneut ab und hält aktiv / reserviert / gelöscht fest.
 - „Löschen“ an der Karte: entfernt die Anzeige aus dem Suchauftrag; sie erscheint bei späteren Suchen nicht wieder.

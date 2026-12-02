@@ -2,6 +2,20 @@
 
 English: [CHANGELOG.md](CHANGELOG.md)
 
+## Unveröffentlicht
+
+- Autosuche: Art „Auto“, Heimat mit Höchstentfernung (Luftlinie), Fahrzeugfilter Kraftstoff, Getriebe, Erstzulassung, Kilometer, Aufbau
+- kleinanzeigen.de: Kategorie Autos mit Filtern, Fahrzeugdaten aus Trefferkarte und Detailseite; Zähler „… Gebrauchtwagen“ erkannt
+- marktplaats.nl: Kategorie Auto's mit Filtern über Kennzahlen, Fahrzeugdaten aus der Suche
+- Anbindung AutoScout24: Ortung von Postleitzahlen, Suche in Deutschland und den Niederlanden um die Heimat, Detailseite, Status
+- Motorregeln (bevorzugt, Ausschlusswörter, nur bevorzugte) und Pluspunkte
+- Mehrere Suchbegriffe je Auftrag, durch Komma getrennt
+- Nachprüfung im Lauf nicht mehr gefundener Anzeigen; nicht mehr verfügbare Anzeigen ausgeblendet
+- Suchauftrag als Textvorlage ein- und ausgeben, Anleitung für Chat-Sprachmodelle
+- Datendatei: Fahrzeugdaten; Sicherungskopie vor der Ergänzung
+- AutoScout24: Mazda-Modelle mit Nummer im Pfad als „mazda6“
+- Test der marktplaats.nl-Seitenfolge an kurze Ergebnisseiten angepasst
+
 ## 0.1.0 – 2026-11-14
 
 - Anbindung kleinanzeigen.de: Ortsvorschläge, Suche, Detailseite, Status; Trefferzahl der Folgeseiten mit Toleranz geprüft (10 Treffer oder 5 %)

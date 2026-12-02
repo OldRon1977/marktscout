@@ -13,6 +13,7 @@
   --mark-such: #d7ecff;
   --mark-vgl: #ffe9b8;
   --mark-vern: #e8e8e8;
+  --mark-plus: #d4f2dd;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -31,6 +32,7 @@
     --mark-such: #1f3d5c;
     --mark-vgl: #5a4517;
     --mark-vern: #3a3f46;
+    --mark-plus: #1f4a2e;
     color-scheme: dark;
   }
 }
@@ -92,6 +94,13 @@ mark.ausschluss { background: var(--mark-aus); }
 mark.suchbegriff, mark.pflicht { background: var(--mark-such); }
 mark.vergleich { background: var(--mark-vgl); }
 mark.verneint { background: var(--mark-vern); }
+mark.motor_ausschluss { background: var(--mark-aus); }
+mark.plus { background: var(--mark-plus); }
+.k-fahrzeug { font-size: .85rem; }
+.gruppe-haken { display: flex; flex-wrap: wrap; gap: .2rem 1rem; align-items: center; margin: .4rem 0; }
+.gruppe-haken label { margin: 0; }
+textarea { font: inherit; padding: .35rem .5rem; border: 1px solid var(--linie); border-radius: 6px; background: var(--flaeche); color: var(--text); width: 100%; max-width: 42rem; display: block; margin-top: .15rem; }
+textarea:focus-visible { outline: 2px solid var(--akzent); outline-offset: 1px; }
 .mini { font-size: .8rem; padding: .15rem .5rem; }
 form label { display: block; margin: .35rem 0; }
 form label input, form label select { display: block; margin-top: .15rem; }
@@ -122,3 +131,8 @@ dialog::backdrop { background: rgba(0,0,0,.35); }
   .karte img { width: 64px; height: 48px; }
   .k-rechts { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: center; }
 }
+#dlg-vorlage { width: min(60rem, 95vw); }
+#dlg-vorlage textarea#v-text { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: .85rem; max-width: none; }
+#dlg-vorlage textarea#v-beschreibung { max-width: none; }
+#btn-vorlage { width: 100%; margin-top: .4rem; }
+#dlg-einstellungen { width: min(40rem, 95vw); }

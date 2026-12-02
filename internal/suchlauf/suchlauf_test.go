@@ -3,12 +3,15 @@ package suchlauf
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/OldRon1977/marktscout/internal/abruf"
 	"github.com/OldRon1977/marktscout/internal/anzeige"
 	"github.com/OldRon1977/marktscout/internal/auftrag"
+	"github.com/OldRon1977/marktscout/internal/autoscout24"
+	"github.com/OldRon1977/marktscout/internal/fahrzeug"
 	"github.com/OldRon1977/marktscout/internal/kleinanzeigen"
 	"github.com/OldRon1977/marktscout/internal/marktplaats"
 	"github.com/OldRon1977/marktscout/internal/speicher"
@@ -190,5 +193,145 @@ func TestFaellig(t *testing.T) {
 		if Faellig(a, jetzt) != f.faellig {
 			t.Errorf("Intervall %d, Lauf %v: %v", f.intervall, f.lauf, !f.faellig)
 		}
+	}
+}
+
+func autoTreffer(id string, q anzeige.Quelle, ort string, lat, lon float64, titel string, fz *anzeige.Fahrzeug) speicher.Treffer {
+	return speicher.Treffer{Anzeige: anzeige.Anzeige{Quelle: q, ID: id, Ort: ort, Land: "NL", Lat: lat, Lon: lon,
+		PreisTyp: anzeige.PreisFest, PreisCent: 450000, Titel: titel, Status: anzeige.StatusAktiv, EntfernungKm: -1, Fahrzeug: fz}}
+}
+
+func TestErgebnisseAuto(t *testing.T) {
+	a := auftrag.Neu()
+	a.Art = auftrag.ArtAuto
+	a.Heimat = &auftrag.Heimat{Land: "NL", PLZ: "6049", Name: "6049", Lat: 51.18, Lon: 5.96}
+	a.MaxEntfernungKm = 100
+	a.OrteNL = []auftrag.OrtNL{{Postleitzahl: "6049", RadiusKm: 100}}
+	a.Fahrzeug.Kraftstoff = []string{"benzin"}
+	a.Fahrzeug.Getriebe = "schaltung"
+	a.Motor.Bevorzugt = []string{"Ford Focus 1.6 Ti-VCT"}
+	a.Motor.Ausschluss = []string{"EcoBoost"}
+	a.Motor.Pluspunkte = []string{"Zahnriemen neu"}
+	a.Preis.SuchpreisCent = 600000
+	if err := a.Pruefe(); err != nil {
+		t.Fatal(err)
+	}
+	benzin := func() *anzeige.Fahrzeug {
+		return &anzeige.Fahrzeug{Marke: "Ford", Modell: "Focus", Kraftstoff: "benzin", Getriebe: "schaltung"}
+	}
+	nuth := autoTreffer("nuth", anzeige.Marktplaats, "Nuth", 50.917, 5.886, "Ford Focus Wagon 1.6 Ti-VCT", benzin())
+	nuth.Beschreibung = "Zahnriemen neu bij 141.805 km."
+	venlo := autoTreffer("venlo", anzeige.Marktplaats, "Venlo", 51.370, 6.172, "Ford Focus 1.0 EcoBoost", benzin())
+	diesel := autoTreffer("diesel", anzeige.Marktplaats, "Weert", 51.25, 5.70, "Ford Focus 1.6 TDCi", &anzeige.Fahrzeug{Kraftstoff: "diesel"})
+	berlin := autoTreffer("berlin", anzeige.Kleinanzeigen, "Berlin", 52.52, 13.40, "Ford Focus 1.6 Ti-VCT", benzin())
+	weg := autoTreffer("weg", anzeige.Marktplaats, "Roermond", 51.19, 5.99, "Ford Focus 1.6 Ti-VCT", benzin())
+	weg.Status = anzeige.StatusGeloescht
+	// AutoScout24 ohne Koordinaten: Entfernung der Seite gilt ab Heimat
+	as := autoTreffer("as", anzeige.AutoScout24, "Heinsberg", 0, 0, "Ford Focus 1.6 Ti-VCT", benzin())
+	as.EntfernungKm, as.Suchort = 21, "Heimat"
+
+	l := Ergebnisse(a, []speicher.Treffer{nuth, venlo, diesel, berlin, weg, as}, textpruefung.Regelwerk{}, true)
+	got := map[string]Eintrag{}
+	var reihenfolge []string
+	for _, g := range l.Gruppen {
+		reihenfolge = append(reihenfolge, g.Ort)
+		for _, e := range g.Eintraege {
+			got[e.ID] = e
+		}
+	}
+	if !got["nuth"].Sichtbar || got["nuth"].Motor == nil || got["nuth"].Motor.Stufe != fahrzeug.Bevorzugt || len(got["nuth"].Motor.Plus) != 1 {
+		t.Errorf("Nuth: %+v", got["nuth"])
+	}
+	if km := got["nuth"].HeimatKm; km < 25 || km > 35 {
+		t.Errorf("Nuth: %.1f km ab Heimat", km)
+	}
+	if got["venlo"].Sichtbar || got["diesel"].Sichtbar || got["berlin"].Sichtbar || got["weg"].Sichtbar {
+		t.Errorf("sichtbar: venlo %v, diesel %v, berlin %v, gelöscht %v", got["venlo"].Sichtbar, got["diesel"].Sichtbar,
+			got["berlin"].Sichtbar, got["weg"].Sichtbar)
+	}
+	if g := strings.Join(got["berlin"].Gruende, ";"); !strings.Contains(g, "über 100 km") {
+		t.Errorf("Berlin: Gründe %q", g)
+	}
+	if got["as"].HeimatKm != 21 || !got["as"].Sichtbar {
+		t.Errorf("AutoScout24: %.0f km, sichtbar %v", got["as"].HeimatKm, got["as"].Sichtbar)
+	}
+	// Mit Heimat: Gruppen nach Entfernung (Roermond, Heinsberg, Venlo, Weert … Berlin zuletzt)
+	if reihenfolge[0] != "Roermond" || reihenfolge[len(reihenfolge)-1] != "Berlin" {
+		t.Errorf("Reihenfolge %v", reihenfolge)
+	}
+	// Ausschlusswort im Titel wird hervorgehoben
+	markiert := false
+	for _, teil := range got["venlo"].TitelTeile {
+		if teil.Art == fahrzeug.ArtMotorAusschluss && teil.T == "EcoBoost" {
+			markiert = true
+		}
+	}
+	if !markiert {
+		t.Errorf("EcoBoost nicht markiert: %+v", got["venlo"].TitelTeile)
+	}
+	// Vorprüfung vor der Detailseite: Diesel fällt heraus, Nuth nicht
+	if Vorpruefung(a, diesel, textpruefung.Regelwerk{}) || !Vorpruefung(a, nuth, textpruefung.Regelwerk{}) {
+		t.Error("Vorprüfung")
+	}
+}
+
+// Live-Test: Autosuche über alle drei Seiten.
+func TestAutosuchlaufLive(t *testing.T) {
+	l := lauf(t)
+	l.AS = autoscout24.Neu(abruf.Standard(nil))
+	ctx, abbruch := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer abbruch()
+
+	a := auftrag.Neu()
+	a.Art = auftrag.ArtAuto
+	a.Suchbegriff = "ford focus"
+	a.Heimat = &auftrag.Heimat{Land: "NL", PLZ: "6049", Name: "6049", Lat: 51.18, Lon: 5.96}
+	a.MaxEntfernungKm = 40
+	a.AutoScout24 = true
+	a.OrteDE = []auftrag.OrtDE{{ID: "1208", Name: "Heinsberg", RadiusKm: 30}}
+	a.OrteNL = []auftrag.OrtNL{{Postleitzahl: "6049", RadiusKm: 40}}
+	a.Fahrzeug = fahrzeug.Filter{Kraftstoff: []string{"benzin"}, Getriebe: "schaltung", EZVon: 2010, EZBis: 2016}
+	// Enges Preisfenster, damit wenige Detailseiten geladen werden
+	a.Preis.SuchpreisCent, a.Preis.MindestpreisCent = 500000, 400000
+	a.MaxSeiten = 1
+	if err := a.Pruefe(); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.DB.SpeichereAuftrag(&a); err != nil {
+		t.Fatal(err)
+	}
+	b, err := l.Suche(ctx, a.ID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Fehler) > 0 {
+		t.Fatalf("Fehler im Lauf: %v", b.Fehler)
+	}
+	tr, _ := l.DB.Treffer(a.ID, speicher.TrefferFilter{})
+	quellen := map[anzeige.Quelle]int{}
+	for _, x := range tr {
+		quellen[x.Quelle]++
+	}
+	if quellen[anzeige.AutoScout24] == 0 || quellen[anzeige.Marktplaats] == 0 || quellen[anzeige.Kleinanzeigen] == 0 {
+		t.Errorf("Treffer je Quelle: %v", quellen)
+	}
+	sichtbar := 0
+	for _, e := range Bewerte(a, tr, l.Bewerter) {
+		if !e.Sichtbar {
+			continue
+		}
+		sichtbar++
+		if e.Fahrzeug == nil || e.Fahrzeug.Kraftstoff == "diesel" {
+			t.Errorf("%s %s: Fahrzeugdaten %+v", e.Quelle, e.ID, e.Fahrzeug)
+		}
+		if e.HeimatKm < 0 || e.HeimatKm > 40 {
+			t.Errorf("%s %s: %.1f km ab Heimat", e.Quelle, e.ID, e.HeimatKm)
+		}
+		if !e.BeschreibungVollstaendig {
+			t.Errorf("%s %s: sichtbar ohne Detailseite", e.Quelle, e.ID)
+		}
+	}
+	if sichtbar == 0 {
+		t.Error("keine sichtbare Anzeige")
 	}
 }

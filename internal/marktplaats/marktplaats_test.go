@@ -10,6 +10,7 @@ import (
 
 	"github.com/OldRon1977/marktscout/internal/abruf"
 	"github.com/OldRon1977/marktscout/internal/anzeige"
+	"github.com/OldRon1977/marktscout/internal/fahrzeug"
 )
 
 // Live-Tests gegen marktplaats.nl. Geprüft werden Struktur und Plausibilität.
@@ -89,8 +90,13 @@ func TestSucheMehrereSeitenOhneDoppelte(t *testing.T) {
 	if erg.Gesamt <= seitenGroesse {
 		t.Fatalf("Testvoraussetzung: mehr als %d Treffer nötig, Seite meldet %d", seitenGroesse, erg.Gesamt)
 	}
-	if len(erg.Anzeigen)+erg.Gesuche <= seitenGroesse {
-		t.Fatalf("zweite Seite nicht gelesen: %d Anzeigen", len(erg.Anzeigen))
+	// Seiten sind oft kürzer als seitenGroesse; die zweite Seite muss weitere Anzeigen bringen.
+	eine, err := a.Suche(ctx(t), Suche{Suchbegriff: "fiets", Postleitzahl: "5911", RadiusKm: 25, MaxSeiten: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(erg.Anzeigen)+erg.Gesuche <= len(eine.Anzeigen)+eine.Gesuche {
+		t.Fatalf("zweite Seite nicht gelesen: %d Anzeigen mit zwei Seiten, %d mit einer", len(erg.Anzeigen), len(eine.Anzeigen))
 	}
 	ids := map[string]bool{}
 	for _, an := range erg.Anzeigen {
@@ -184,6 +190,61 @@ func TestSucheVerwirftGesuche(t *testing.T) {
 	for _, an := range erg.Anzeigen {
 		if IstGesuch(an.Titel) {
 			t.Errorf("Gesuch nicht verworfen: %q", an.Titel)
+		}
+	}
+}
+
+func TestAutosucheLive(t *testing.T) {
+	a := anbindung()
+	f := fahrzeug.Filter{Kraftstoff: []string{"benzin"}, Getriebe: "schaltung", EZVon: 2010, EZBis: 2016, KmMax: 250000,
+		Aufbau: []string{"kombi", "suv"}}
+	erg, err := a.Suche(ctx(t), Suche{Postleitzahl: "6049", RadiusKm: 60, PreisMaxCent: 800000, MaxSeiten: 1, Auto: true, Filter: f})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(erg.Anzeigen) < 20 {
+		t.Fatalf("zu wenige Treffer: %d", len(erg.Anzeigen))
+	}
+	aufbau := map[string]int{}
+	for _, an := range erg.Anzeigen {
+		fz := an.Fahrzeug
+		if fz == nil {
+			t.Errorf("%s: keine Fahrzeugdaten", an.ID)
+			continue
+		}
+		aufbau[fz.Aufbau]++
+		if fz.Kraftstoff != "" && fz.Kraftstoff != "benzin" {
+			t.Errorf("%s: Kraftstoff %s", an.ID, fz.Kraftstoff)
+		}
+		if fz.Getriebe != "" && fz.Getriebe != "schaltung" {
+			t.Errorf("%s: Getriebe %s", an.ID, fz.Getriebe)
+		}
+		if fz.ErstzulassungJahr != 0 && (fz.ErstzulassungJahr < 2010 || fz.ErstzulassungJahr > 2016) {
+			t.Errorf("%s: Baujahr %d", an.ID, fz.ErstzulassungJahr)
+		}
+		if fz.KmStand > 250000 {
+			t.Errorf("%s: %d km", an.ID, fz.KmStand)
+		}
+		if fz.Aufbau != "" && fz.Aufbau != "kombi" && fz.Aufbau != "suv" {
+			t.Errorf("%s: Aufbau %s", an.ID, fz.Aufbau)
+		}
+		if fz.Marke == "" {
+			t.Errorf("%s: Marke fehlt (%s)", an.ID, an.URL)
+		}
+	}
+	// Mehrere Aufbauten wirken als Oder-Verknüpfung.
+	if aufbau["kombi"] == 0 || aufbau["suv"] == 0 {
+		t.Errorf("Aufbauten: %v", aufbau)
+	}
+}
+
+func TestSuchURLAuto(t *testing.T) {
+	u := SuchURL(Suche{Postleitzahl: "6049", RadiusKm: 10, Auto: true, PreisMaxCent: 600000,
+		Filter: fahrzeug.Filter{Kraftstoff: []string{"hybrid"}, Getriebe: "automatik", EZVon: 2012}}, 0)
+	for _, teil := range []string{"l1CategoryId=91", "attributesById%5B%5D=13838", "attributesById%5B%5D=13839", "attributesById%5B%5D=534",
+		"constructionYear%3A2012%3Anull", "PriceCents%3Anull%3A600000"} {
+		if !strings.Contains(u, teil) {
+			t.Errorf("%s fehlt in %s", teil, u)
 		}
 	}
 }

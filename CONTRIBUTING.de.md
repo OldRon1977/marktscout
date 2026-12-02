@@ -23,7 +23,7 @@ git config user.email <id>+<name>@users.noreply.github.com
 ## Tests
 
 - **Keine Mocks.** Keine nachgebauten Server, keine vorgetäuschten Antworten, keine ersetzten Funktionen.
-- Tests rufen den echten Code mit echten Eingaben auf. Tests der Seitenanbindung laufen gegen die echten Seiten kleinanzeigen.de und marktplaats.nl.
+- Tests rufen den echten Code mit echten Eingaben auf. Tests der Seitenanbindung laufen gegen die echten Seiten kleinanzeigen.de, marktplaats.nl und AutoScout24.
 - Erlaubt sind echte Daten: von den echten Seiten abgerufene und abgespeicherte Antworten. Jede gespeicherte Antwort trägt Quelle und Abrufdatum. Namen und Kontaktdaten werden vor dem Speichern entfernt.
 - Ein Live-Test prüft, ob die gespeicherten Antworten noch dem aktuellen Aufbau der Seite entsprechen. Weicht die Seite ab, schlägt er fehl, und die Daten werden neu abgerufen.
 - Jeder Test muss eine Aussage treffen: Er wird einmal mit absichtlich kaputtem Code ausgeführt und muss dabei fehlschlagen. Ein Test, der nie fehlschlagen kann, wird nicht übernommen.

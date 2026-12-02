@@ -120,9 +120,16 @@ test("Status einer Anzeige prüfen", async () => {
   expect(antwort.status()).toBe(200);
   const { status } = await antwort.json();
   expect(["aktiv", "reserviert", "geloescht"]).toContain(status);
-  // Neu gezeichnete Karte trägt den Status
+  // Neu gezeichnete Karte trägt den Status; nicht mehr verfügbare Anzeigen sind ausgeblendet.
   const neu = seite.locator(`#ergebnisse article.karte[data-id="${id}"]`);
-  if (status === "geloescht") await expect(neu.locator(".marke.gefahr", { hasText: "gelöscht" })).toBeVisible();
+  if (status === "geloescht") {
+    await expect(neu).toHaveCount(0);
+    await seite.getByLabel("Ausgeblendete zeigen").check();
+    await expect(neu.locator(".marke.gefahr", { hasText: "gelöscht" })).toBeVisible();
+    await expect(neu.locator(".gruende")).toContainText("nicht mehr online");
+    await seite.getByLabel("Ausgeblendete zeigen").uncheck();
+    return;
+  }
   if (status === "reserviert") await expect(neu.locator(".marke", { hasText: "reserviert" })).toBeVisible();
   if (status === "aktiv") await expect(neu.locator(".marke", { hasText: /gelöscht|reserviert/ })).toHaveCount(0);
 });
@@ -178,5 +185,108 @@ test("Suchauftrag löschen", async () => {
   await seite.locator("#btn-loeschen").click();
   await seite.locator("#frage-ja").click();
   await expect(seite.getByRole("heading", { name: "Willkommen" })).toBeVisible();
+  await expect(seite.locator("#auftragsliste li")).toHaveCount(0);
+});
+
+test("Autoauftrag mit Heimat, Fahrzeugfiltern und AutoScout24 (live)", async () => {
+  await seite.getByRole("button", { name: "+ Neuer Suchauftrag" }).click();
+  await expect(seite.locator("#f-auto")).toBeHidden();
+  await seite.getByLabel("Art des Auftrags").selectOption("auto");
+  await expect(seite.locator("#f-auto")).toBeVisible();
+  await seite.getByLabel("Name", { exact: true }).fill("Focus Test");
+  await seite.getByLabel("Suchbegriff").fill("ford focus");
+
+  await seite.getByLabel("Heimat-Postleitzahl").fill("6049");
+  await seite.getByRole("button", { name: "Heimat ermitteln" }).click();
+  await expect(seite.locator("#f-heimat-info")).toContainText("Heimat: ");
+  await expect(seite.getByLabel("Höchstentfernung km (Luftlinie)")).toHaveValue("100");
+  await seite.getByLabel("Höchstentfernung km (Luftlinie)").fill("40");
+  await seite.getByLabel("AutoScout24 (Deutschland und Niederlande, um die Heimat)").check();
+
+  await seite.getByRole("group", { name: "Kraftstoff" }).getByLabel("Benzin").check();
+  await seite.getByLabel("Getriebe").selectOption("schaltung");
+  await seite.getByLabel("Erstzulassung von").fill("2010");
+  await seite.getByLabel("Erstzulassung bis").fill("2016");
+  await seite.getByLabel("Bevorzugte Motoren (eine Regel je Zeile)").fill("Ford Focus 1.6 Ti-VCT");
+  await seite.getByLabel("Motor-Ausschlusswörter (durch Komma getrennt)").fill("EcoBoost");
+
+  await seite.getByLabel("Postleitzahl", { exact: true }).fill("6049");
+  await seite.locator("#f-plz-radius").fill("40");
+  await seite.getByRole("button", { name: "Hinzufügen" }).click();
+  // Enges Preisfenster, damit wenige Detailseiten geladen werden
+  await seite.getByLabel("Suchpreis €").fill("5000");
+  await seite.getByLabel("Mindestpreis €").fill("4000");
+  await seite.getByLabel("Seiten je Ort").fill("1");
+  await seite.getByRole("button", { name: "Speichern" }).click();
+
+  await expect(seite.locator("#a-name")).toHaveText("Focus Test");
+  await expect(seite.locator("#a-zusammenfassung")).toContainText("Auto benzin schaltung EZ 2010–2016");
+  await expect(seite.locator("#a-zusammenfassung")).toContainText("AutoScout24");
+
+  await seite.getByRole("button", { name: "Jetzt suchen" }).click();
+  await expect(seite.locator("#jobstatus")).toContainText("Suche „Focus Test“");
+  await expect(seite.locator("#jobstatus")).toHaveText("", { timeout: 4 * 60 * 1000 });
+  await expect(seite.locator("#a-fehler")).toBeHidden();
+  const karten = seite.locator("#ergebnisse article.karte");
+  await expect(karten.first()).toBeVisible();
+  for (const t of await seite.locator("#ergebnisse .k-meta").allTextContents()) {
+    const m = t.match(/([\d.]+) km Luftlinie ab Heimat/);
+    expect(m, t).not.toBeNull();
+    expect(parseInt(m[1].replace(/\./g, ""), 10)).toBeLessThanOrEqual(40);
+  }
+  for (const t of await seite.locator("#ergebnisse .k-fahrzeug").allTextContents()) {
+    expect(t).not.toContain("diesel");
+    expect(t).not.toContain("automatik");
+  }
+  await expect(seite.locator("#ergebnisse .marke", { hasText: /^Motor / }).first()).toBeVisible();
+
+  // Beim Bearbeiten sind alle Felder wieder gesetzt
+  await seite.getByRole("button", { name: "Bearbeiten" }).click();
+  await expect(seite.getByLabel("Art des Auftrags")).toHaveValue("auto");
+  await expect(seite.getByRole("group", { name: "Kraftstoff" }).getByLabel("Benzin")).toBeChecked();
+  await expect(seite.getByLabel("Getriebe")).toHaveValue("schaltung");
+  await expect(seite.locator("#f-heimat-info")).toContainText("Heimat: ");
+  await seite.getByRole("button", { name: "Abbrechen" }).click();
+
+  await seite.locator("#btn-loeschen").click();
+  await seite.locator("#frage-ja").click();
+  await expect(seite.locator("#auftragsliste li")).toHaveCount(0);
+});
+
+test("Auftrag aus Vorlage anlegen und als Vorlage ausgeben", async () => {
+  await seite.getByRole("button", { name: "Auftrag aus Vorlage …" }).click();
+  const dlg = seite.locator("#dlg-vorlage");
+  await expect(dlg).toBeVisible();
+  const text = dlg.getByLabel("Vorlage", { exact: true });
+  await expect(text).toHaveValue(/^# Marktscout-Suchvorlage, Version 1/);
+
+  // Fehler werden mit Zeilennummer gemeldet
+  await text.fill("art: auto\ngetriebe: halbautomatisch\n");
+  await dlg.getByRole("button", { name: "Als neuen Auftrag anlegen" }).click();
+  await expect(seite.locator("#v-fehler")).toContainText("Zeile 2: Getriebe");
+
+  await text.fill([
+    "art: auto", "name: Vorlage Test", "suchbegriffe: toyota avensis", "heimat: NL 6049", "max_entfernung_km: 60",
+    "autoscout24: nein", "orte_nl: 6049 60", "orte_de: 41372 40", "preis_max: 6000", "kraftstoff: benzin", "getriebe: schaltung",
+    "motor_bevorzugt:", "  - Toyota 1.8 VVT-i", "seiten_je_ort: 1",
+  ].join("\n"));
+  await dlg.getByRole("button", { name: "Als neuen Auftrag anlegen" }).click();
+  await expect(dlg).toBeHidden({ timeout: 60 * 1000 });
+  await expect(seite.locator("#a-name")).toHaveText("Vorlage Test");
+  await expect(seite.locator("#a-zusammenfassung")).toContainText("Niederkrüchten");
+
+  await seite.getByRole("button", { name: "Als Vorlage" }).click();
+  await expect(text).toHaveValue(/heimat: NL 6049/);
+  await expect(text).toHaveValue(/orte_de: 41372 40/);
+  await expect(dlg.getByRole("button", { name: "Diesen Auftrag ersetzen" })).toBeVisible();
+  await text.fill((await text.inputValue()).replace("name: Vorlage Test", "name: Vorlage geändert"));
+  await dlg.getByRole("button", { name: "Diesen Auftrag ersetzen" }).click();
+  await expect(seite.locator("#a-name")).toHaveText("Vorlage geändert", { timeout: 60 * 1000 });
+  await expect(seite.locator("#auftragsliste li")).toHaveCount(1);
+});
+
+test("Auftrag löschen", async () => {
+  await seite.locator("#btn-loeschen").click();
+  await seite.locator("#frage-ja").click();
   await expect(seite.locator("#auftragsliste li")).toHaveCount(0);
 });

@@ -9,6 +9,7 @@ import (
 
 	"github.com/OldRon1977/marktscout/internal/abruf"
 	"github.com/OldRon1977/marktscout/internal/anzeige"
+	"github.com/OldRon1977/marktscout/internal/fahrzeug"
 )
 
 // Live-Tests gegen kleinanzeigen.de. Geprüft werden Struktur und Plausibilität.
@@ -234,5 +235,67 @@ func TestGesamtPasst(t *testing.T) {
 		if gesamtPasst(f.seite, f.erste) != f.ok {
 			t.Errorf("gesamtPasst(%d, %d) = %v", f.seite, f.erste, !f.ok)
 		}
+	}
+}
+
+func TestFilterPfad(t *testing.T) {
+	p := FilterPfad(fahrzeug.Filter{Kraftstoff: []string{"benzin"}, Getriebe: "schaltung", EZVon: 2010, EZBis: 2016,
+		KmMax: 200000, Aufbau: []string{"kombi", "fliessheck"}})
+	soll := "+autos.fuel_s:benzin+autos.shift_s:manuell+autos.ez_i:2010%2C2016+autos.km_i:%2C200000+autos.typ_s:kombi%2Ckleinwagen%2Climousine"
+	if p != soll {
+		t.Errorf("FilterPfad\n %s\nerwartet\n %s", p, soll)
+	}
+	// „sonstige“ ist bei Kraftstoff nicht abbildbar: kein Kraftstofffilter auf der Seite.
+	if p := FilterPfad(fahrzeug.Filter{Kraftstoff: []string{"benzin", "sonstige"}}); p != "" {
+		t.Errorf("FilterPfad mit „sonstige“: %s", p)
+	}
+	u := SuchURL(Suche{OrtID: "1208", RadiusKm: 50, Auto: true, PreisMax: 6000}, 2)
+	if u != Basis+"/s-autos/anzeige:angebote/preis::6000/seite:2/c216l1208r50" {
+		t.Errorf("Autosuche ohne Suchwort: %s", u)
+	}
+}
+
+func TestAutosucheLive(t *testing.T) {
+	a := anbindung()
+	f := fahrzeug.Filter{Kraftstoff: []string{"benzin"}, Getriebe: "schaltung", EZVon: 2010, EZBis: 2016, KmMax: 250000}
+	// Heinsberg (1208), 50 km
+	erg, err := a.Suche(ctx(t), Suche{Suchbegriff: "ford focus", OrtID: "1208", RadiusKm: 50, PreisMax: 8000, MaxSeiten: 1, Auto: true, Filter: f})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(erg.Anzeigen) < 5 {
+		t.Fatalf("zu wenige Treffer: %d", len(erg.Anzeigen))
+	}
+	mitDaten := 0
+	for _, an := range erg.Anzeigen {
+		if fz := an.Fahrzeug; fz != nil {
+			mitDaten++
+			if fz.ErstzulassungJahr != 0 && (fz.ErstzulassungJahr < 2010 || fz.ErstzulassungJahr > 2016) {
+				t.Errorf("%s: Erstzulassung %d", an.ID, fz.ErstzulassungJahr)
+			}
+			if fz.KmStand > 250000 {
+				t.Errorf("%s: %d km", an.ID, fz.KmStand)
+			}
+		}
+	}
+	if mitDaten*2 < len(erg.Anzeigen) {
+		t.Errorf("nur %d von %d Treffern mit Kilometerstand/Erstzulassung", mitDaten, len(erg.Anzeigen))
+	}
+	d, err := a.Detail(ctx(t), erg.Anzeigen[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fz := d.Fahrzeug
+	if fz == nil || fz.Marke != "Ford" || fz.Kraftstoff != "benzin" || fz.Getriebe != "schaltung" || fz.KmStand == 0 || fz.ErstzulassungJahr == 0 {
+		t.Errorf("Fahrzeugdaten der Detailseite: %+v", fz)
+	}
+
+	// Ohne Suchwort, nur Kategorie und Filter, zweite Seite
+	erg2, err := a.Suche(ctx(t), Suche{OrtID: "1208", RadiusKm: 30, PreisMax: 6000, MaxSeiten: 2, Auto: true, Filter: f})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if erg2.Gesamt <= SeitenGroesse || len(erg2.Anzeigen) <= SeitenGroesse {
+		t.Errorf("Kategorie ohne Suchwort: gesamt %d, gelesen %d", erg2.Gesamt, len(erg2.Anzeigen))
 	}
 }

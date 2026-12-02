@@ -156,6 +156,20 @@ func zerlege(wort string) []string {
 
 type treffer struct{ start, ende int }
 
+// Bereich ist eine Fundstelle als Byte-Position [Start, Ende).
+type Bereich struct{ Start, Ende int }
+
+// Finde liefert die Fundstellen von wort in s mit denselben Regeln wie die
+// Ausschlusswörter (Schreibweise, Trennzeichen, Endungen). verneint meldet je
+// Fundstelle, ob sie verneint ist („kein EcoBoost“).
+func Finde(s, wort string) (bereiche []Bereich, verneint []bool) {
+	for _, t := range finde(s, wort, true) {
+		bereiche = append(bereiche, Bereich{t.start, t.ende})
+		verneint = append(verneint, istVerneint(s, t))
+	}
+	return bereiche, verneint
+}
+
 // finde liefert alle Fundstellen von wort in s.
 // Links darf kein Zeichen derselben Art stehen (vor einer Ziffer keine Ziffer, vor einem
 // Buchstaben kein Buchstabe): „2080“ trifft „RTX2080“, nicht „12080“.
