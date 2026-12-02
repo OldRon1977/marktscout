@@ -12,7 +12,6 @@ Deutsch: [README.de.md](README.de.md)
 - **Offers only:** "wanted" listings are excluded.
 - **Car search:** home location with maximum distance (as the crow flies), filters for fuel, gearbox, first registration, mileage and body type, engine rules (preferred / excluded) and plus points; AutoScout24 for Germany and the Netherlands.
 - **Template:** search profile as fillable text, filled in by hand or with ChatGPT or similar, back into the program; errors with line numbers.
-- **Language model (optional):** Google Gemini, Anthropic Claude or OpenAI fills in the template and rates listings (engine, reliability, risks, maintenance, price).
 - **Result list** grouped by the listing's location, sorted by price, without duplicates; new, reserved and deleted listings labelled.
 - **Saved listings** can be re-checked (active / reserved / deleted) and deleted.
 - **Saved search profiles**, editable at any time.
@@ -48,7 +47,6 @@ Requires Go (version in [go.mod](go.mod)); UI tests additionally require Node.js
 
 ```sh
 go test ./...                       # all Go tests, including live tests against the real sites
-                                    # (language models only with GEMINI_API_KEY etc. in the environment)
 npm ci && npx playwright test       # UI tests: real program in a real browser
 sh scripts/build.sh                 # dist/marktscout-linux-amd64, dist/marktscout-windows-amd64.exe
 go run ./cmd/marktscout -daten /tmp/ms-daten   # start from source

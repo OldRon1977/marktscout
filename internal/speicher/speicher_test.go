@@ -288,27 +288,3 @@ func TestFahrzeugdatenZusammenfuehren(t *testing.T) {
 		t.Errorf("Fahrzeugdaten %+v", fz)
 	}
 }
-
-func TestBewertungen(t *testing.T) {
-	db, _ := oeffne(t)
-	a := beispielAuftrag()
-	if err := db.SpeichereAuftrag(&a); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.SpeichereBewertung(a.ID, anzeige.AutoScout24, "x1", "erste", time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.SpeichereBewertung(a.ID, anzeige.AutoScout24, "x1", "zweite", time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	bw, err := db.Bewertungen(a.ID)
-	if err != nil || len(bw) != 1 || bw["autoscout24/x1"].Text != "zweite" {
-		t.Errorf("Bewertungen %v, %v", bw, err)
-	}
-	if err := db.LoescheAuftrag(a.ID); err != nil {
-		t.Fatal(err)
-	}
-	if bw, _ := db.Bewertungen(a.ID); len(bw) != 0 {
-		t.Errorf("Bewertungen nach Löschen des Auftrags: %v", bw)
-	}
-}

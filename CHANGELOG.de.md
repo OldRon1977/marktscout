@@ -12,8 +12,7 @@ English: [CHANGELOG.md](CHANGELOG.md)
 - Mehrere Suchbegriffe je Auftrag, durch Komma getrennt
 - Nachprüfung im Lauf nicht mehr gefundener Anzeigen; nicht mehr verfügbare Anzeigen ausgeblendet
 - Suchauftrag als Textvorlage ein- und ausgeben, Anleitung für Chat-Sprachmodelle
-- Optionale Sprachmodell-Anbindung (Google Gemini, Anthropic Claude, OpenAI): Vorlage ausfüllen, Anzeigen bewerten
-- Datendatei: Fahrzeugdaten und Bewertungen; Sicherungskopie vor der Ergänzung
+- Datendatei: Fahrzeugdaten; Sicherungskopie vor der Ergänzung
 - AutoScout24: Mazda-Modelle mit Nummer im Pfad als „mazda6“
 - Test der marktplaats.nl-Seitenfolge an kurze Ergebnisseiten angepasst
 

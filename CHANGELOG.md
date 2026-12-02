@@ -12,8 +12,7 @@ Deutsch: [CHANGELOG.de.md](CHANGELOG.de.md)
 - Several search terms per profile, separated by commas
 - Re-check of listings no longer found in a run; listings no longer available are hidden
 - Import and export a search profile as text template, instructions for chat language models
-- Optional language model connection (Google Gemini, Anthropic Claude, OpenAI): fill in template, rate listings
-- Data file: vehicle data and ratings; backup copy before the extension
+- Data file: vehicle data; backup copy before the extension
 - AutoScout24: Mazda models with a number in the path as "mazda6"
 - marktplaats.nl paging test adapted to short result pages
 

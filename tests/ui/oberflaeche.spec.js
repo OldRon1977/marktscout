@@ -285,27 +285,7 @@ test("Auftrag aus Vorlage anlegen und als Vorlage ausgeben", async () => {
   await expect(seite.locator("#auftragsliste li")).toHaveCount(1);
 });
 
-test("Sprachmodell in den Einstellungen: Schlüssel wird nicht angezeigt", async () => {
-  await seite.getByRole("button", { name: "Einstellungen" }).click();
-  await seite.getByLabel("Anbieter").selectOption("google");
-  await seite.getByLabel("API-Schlüssel").fill("testwert-oberflaeche");
-  await seite.getByRole("button", { name: "Speichern", exact: true }).click();
-  await expect(seite.locator("#e-ki-info")).toHaveText("Gespeichert.");
-  await expect(seite.getByLabel("API-Schlüssel")).toHaveValue("");
-  await expect(seite.getByLabel("API-Schlüssel")).toHaveAttribute("placeholder", /gespeichert/);
-  await seite.getByRole("button", { name: "Schließen" }).click();
-
-  // Mit eingerichtetem Sprachmodell gibt es die Suchbeschreibung im Auftrag und den Ausfüllknopf in der Vorlage
-  await seite.reload();
-  await seite.getByRole("button", { name: "Auftrag aus Vorlage …" }).click();
-  await expect(seite.getByRole("button", { name: "Mit Sprachmodell ausfüllen" })).toBeVisible();
-  await seite.locator("#dlg-vorlage").getByRole("button", { name: "Schließen" }).click();
-
-  await seite.getByRole("button", { name: "Einstellungen" }).click();
-  await seite.getByRole("button", { name: "Schlüssel löschen" }).click();
-  await expect(seite.locator("#e-ki-info")).toHaveText("Schlüssel gelöscht.");
-  await seite.getByRole("button", { name: "Schließen" }).click();
-
+test("Auftrag löschen", async () => {
   await seite.locator("#btn-loeschen").click();
   await seite.locator("#frage-ja").click();
   await expect(seite.locator("#auftragsliste li")).toHaveCount(0);

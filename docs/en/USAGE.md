@@ -12,7 +12,7 @@ Deutsch: [../de/BEDIENUNG.md](../de/BEDIENUNG.md)
 - The program opens the UI in the default browser at `http://127.0.0.1:47811`.
 - A magnifier icon with "Öffnen" (open) and "Beenden" (quit) appears in the system tray.
 - Starting a second time only opens the UI of the running instance.
-- Data is stored in the folder `daten` next to the executable: `marktscout.db` (search profiles, listings, settings, API key if set) and `logs/`. On a USB stick it stays with the program.
+- Data is stored in the folder `daten` next to the executable: `marktscout.db` (search profiles, listings, settings) and `logs/`. On a USB stick it stays with the program.
 - Version 0.2 creates `marktscout.db.vor-0.2.sicherung` on the first start. Going back to 0.1.0: start the 0.1.0 executable; it keeps reading the file. For the exact old state, rename the backup to `marktscout.db`.
 - Quit: tray → "Beenden" or "Programm beenden" in the UI. Closing the browser window does not stop the program.
 
@@ -46,7 +46,7 @@ Command line options:
   - *filter title, mark text:* match in title hides the listing
   - *hard filter:* match in title or text hides the listing
   - Negated mentions ("kein Tausch", "nicht defekt", "Tausch nicht möglich") do not count.
-- **Sprachmodell (language model):** search description in your own words (basis of the AI rating); checkbox "rate new listings after every run with the language model".
+- **Notiz (note):** search description in your own words.
 - **Interval:** minutes between automatic searches (0 = off, otherwise at least 10).
 - **Pages per place:** maximum number of result pages read per place (kleinanzeigen.de 25, marktplaats.nl 100 results per page).
 
@@ -72,15 +72,13 @@ Command line options:
 
 1. "Leere Vorlage" inserts the template with explanations.
 2. With ChatGPT or similar: "Anleitung für ChatGPT kopieren" (copy instructions), paste into the chat, write your own search description below, paste the whole answer into the field "Vorlage". Text before and after the code block is ignored.
-3. With a configured language model: enter a search description, "Mit Sprachmodell ausfüllen" (fill in with language model).
-4. "Als neuen Auftrag anlegen" (create new profile) or "Diesen Auftrag ersetzen" (replace this profile). Errors appear with line numbers. Give German places as postcodes.
+3. "Als neuen Auftrag anlegen" (create new profile) or "Diesen Auftrag ersetzen" (replace this profile). Errors appear with line numbers. Give German places as postcodes.
 
 ## Result list
 
 - "Jetzt suchen" (search now) starts the search; progress is shown in the header. Afterwards the listing texts of results passing the price and title check are loaded.
 - Grouped by the listing's location (Germany, then Netherlands, alphabetically; with a home location by distance), sorted by price within each group; listings without an amount at the end.
 - Cars: line with vehicle data, distance as the crow flies from home, labels "Motor bevorzugt" / "Motor ausgeschlossen" / "Motor nicht bewertet" (engine preferred / excluded / not rated) and "+ plus point".
-- "KI-Bewertung" (AI rating) on the card (with a configured language model): six lines on engine, reliability, risks, maintenance, price and conclusion below the card.
 - Listings that are no longer online are hidden (reason "nicht mehr online"). A search run automatically re-checks listings it no longer finds.
 - Labels: source, new, reserved (marktplaats.nl only), deleted, price classification, "nur Vergleich" (search term only used as comparison, e.g. "fast wie eine RTX 2080"), "zweifelhaft" (doubtful), "Ausschlusswort" (excluded word).
 - Highlights in the text: red excluded word and engine exclusion word, green plus point, grey negated excluded word, blue search term/required word, yellow search term as comparison.
@@ -92,7 +90,6 @@ Command line options:
 
 - Scheduling, desktop notification, sound: master switches. Notification and sound follow every search run with new visible listings.
 - "Meldung testen" (test notification) outputs notification and sound once.
-- **Sprachmodell (language model, optional):** provider (Google Gemini, Anthropic Claude, OpenAI), API key, model (empty = default). "Modelle laden" lists the models of the key, "Verbindung testen" sends a short request. The key is stored in the data file and no longer displayed; leaving the field empty keeps it, "Schlüssel löschen" removes it. Without a stored key, the provider's environment variable applies (`GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`). Google key: aistudio.google.com → "Get API key". In Google's free tier, Google may use submitted content to improve its services.
 - "Logdatei speichern" (save log file) downloads all log files as one text file (for attaching to an issue). The log contains request URLs, result counts and errors, no seller data.
 
 ## Sound on Linux

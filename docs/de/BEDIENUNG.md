@@ -12,7 +12,7 @@ English: [../en/USAGE.md](../en/USAGE.md)
 - Das Programm öffnet die Oberfläche im Standardbrowser unter `http://127.0.0.1:47811`.
 - Im Infobereich (Tray) erscheint eine Lupe mit „Öffnen“ und „Beenden“.
 - Ein zweiter Start öffnet nur die Oberfläche der laufenden Instanz.
-- Daten liegen im Ordner `daten` neben der Programmdatei: `marktscout.db` (Suchaufträge, Anzeigen, Einstellungen, ggf. API-Schlüssel) und `logs/`. Auf dem USB-Stick bleiben sie beim Programm.
+- Daten liegen im Ordner `daten` neben der Programmdatei: `marktscout.db` (Suchaufträge, Anzeigen, Einstellungen) und `logs/`. Auf dem USB-Stick bleiben sie beim Programm.
 - Version 0.2 legt beim ersten Start `marktscout.db.vor-0.2.sicherung` an. Rückkehr zu 0.1.0: Programmdatei 0.1.0 starten; sie liest die Datei weiter. Für den exakten alten Stand die Sicherung in `marktscout.db` umbenennen.
 - Beenden: Tray → „Beenden“ oder in der Oberfläche „Programm beenden“. Das Schließen des Browserfensters beendet das Programm nicht.
 
@@ -46,7 +46,7 @@ Startoptionen:
   - *Titel filtern, Text markieren:* Treffer im Titel blendet aus
   - *hart filtern:* Treffer in Titel oder Text blendet aus
   - Verneinte Stellen („kein Tausch“, „nicht defekt“, „Tausch nicht möglich“) zählen nicht.
-- **Sprachmodell:** Suchbeschreibung in eigenen Worten (Grundlage der KI-Bewertung); Haken „Neue Anzeigen nach jedem Lauf vom Sprachmodell bewerten“.
+- **Notiz:** Suchbeschreibung in eigenen Worten.
 - **Intervall:** Minuten zwischen zwei automatischen Suchen (0 = aus, sonst ab 10).
 - **Seiten je Ort:** Höchstzahl gelesener Ergebnisseiten je Ort (kleinanzeigen.de 25, marktplaats.nl 100 Treffer je Seite).
 
@@ -72,15 +72,13 @@ Startoptionen:
 
 1. „Leere Vorlage“ setzt die Vorlage mit Erklärungen ein.
 2. Mit ChatGPT o. Ä.: „Anleitung für ChatGPT kopieren“, im Chat einfügen, die eigene Suchbeschreibung darunter schreiben, die Antwort komplett in das Feld „Vorlage“ einfügen. Text vor und nach dem Codeblock wird ignoriert.
-3. Mit eingerichtetem Sprachmodell: Suchbeschreibung eintragen, „Mit Sprachmodell ausfüllen“.
-4. „Als neuen Auftrag anlegen“ bzw. „Diesen Auftrag ersetzen“. Fehler erscheinen mit Zeilennummer. Deutsche Orte als Postleitzahl angeben.
+3. „Als neuen Auftrag anlegen“ bzw. „Diesen Auftrag ersetzen“. Fehler erscheinen mit Zeilennummer. Deutsche Orte als Postleitzahl angeben.
 
 ## Ergebnisliste
 
 - „Jetzt suchen“ startet die Suche, Fortschritt oben in der Kopfzeile. Danach werden die Anzeigentexte der Treffer geladen, die Preis- und Titelprüfung bestehen.
 - Gruppiert nach Ort der Anzeige (Deutschland, dann Niederlande, alphabetisch; mit Heimat nach Entfernung), innerhalb nach Preis; Anzeigen ohne Betrag am Ende.
 - Autos: Zeile mit Fahrzeugdaten, Entfernung als Luftlinie ab Heimat, Kennzeichnungen „Motor bevorzugt“ / „Motor ausgeschlossen“ / „Motor nicht bewertet“ und „+ Pluspunkt“.
-- „KI-Bewertung“ an der Karte (mit eingerichtetem Sprachmodell): sechs Zeilen zu Motor, Zuverlässigkeit, Risiken, Wartung, Preis und Fazit unter der Karte.
 - Anzeigen, die nicht mehr online sind, werden ausgeblendet (Grund „nicht mehr online“). Ein Suchlauf prüft Anzeigen, die er nicht mehr findet, automatisch nach.
 - Kennzeichnungen: Quelle, neu, reserviert (nur marktplaats.nl), gelöscht, Preiseinordnung, „nur Vergleich“ (Suchbegriff nur verglichen, z. B. „fast wie eine RTX 2080“), „zweifelhaft“, „Ausschlusswort“.
 - Hervorhebungen im Text: rot Ausschlusswort und Motor-Ausschlusswort, grün Pluspunkt, grau verneintes Ausschlusswort, blau Suchbegriff/Pflichtwort, gelb Suchbegriff als Vergleich.
@@ -92,7 +90,6 @@ Startoptionen:
 
 - Zeitsteuerung, Desktopmeldung, Ton: Hauptschalter. Meldung und Ton kommen nach jedem Suchlauf mit neuen sichtbaren Anzeigen.
 - „Meldung testen“ gibt Desktopmeldung und Ton einmal aus.
-- **Sprachmodell (optional):** Anbieter (Google Gemini, Anthropic Claude, OpenAI), API-Schlüssel, Modell (leer = Standard). „Modelle laden“ zeigt die Modelle des Schlüssels, „Verbindung testen“ stellt eine kurze Anfrage. Der Schlüssel wird in der Datendatei gespeichert und nicht mehr angezeigt; leer lassen behält ihn, „Schlüssel löschen“ entfernt ihn. Ohne gespeicherten Schlüssel gilt die Umgebungsvariable des Anbieters (`GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`). Google-Schlüssel: aistudio.google.com → „Get API key“. Im kostenlosen Kontingent von Google darf Google gesendete Inhalte zur Verbesserung seiner Dienste nutzen.
 - „Logdatei speichern“ lädt alle Logdateien als eine Textdatei herunter (zum Anhängen an ein Issue). Die Logdatei enthält Abruf-Adressen, Trefferzahlen und Fehler, keine Verkäuferdaten.
 
 ## Ton unter Linux

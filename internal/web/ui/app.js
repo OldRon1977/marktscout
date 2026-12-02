@@ -11,7 +11,6 @@ const zustand = {
   status: null,
   letzterJob: null,
   standardliste: [],
-  kiBereit: false,
 };
 
 // --- Schnittstelle ---
@@ -269,9 +268,6 @@ function karte(e) {
     ? el("button", { type: "button", class: "mini leise", onclick: (ev) => { text.classList.toggle("offen"); ev.target.textContent = text.classList.contains("offen") ? "Text einklappen" : "ganzer Text"; } }, "ganzer Text")
     : null;
   const statusKnopf = el("button", { type: "button", class: "mini", onclick: () => pruefeEine(e, statusKnopf) }, "Status prüfen");
-  const kiKnopf = zustand.kiBereit
-    ? el("button", { type: "button", class: "mini", onclick: () => bewerteEine(e, kiKnopf) }, e.bewertung ? "KI neu bewerten" : "KI-Bewertung")
-    : null;
 
   const klassen = ["karte"];
   if (!e.sichtbar) klassen.push("ausgeblendet");
@@ -283,13 +279,11 @@ function karte(e) {
       el("div", { class: "marken" }, marken),
       e.fahrzeug ? el("div", { class: "k-fahrzeug" }, fahrzeugText(e.fahrzeug)) : null,
       el("div", { class: "k-meta" }, meta.join(" · ")),
-      e.bewertung ? el("div", { class: "bewertung", title: "Bewertung durch das Sprachmodell, " + zeit(e.bewertung.zeit) }, e.bewertung.text) : null,
       e.gruende && e.gruende.length ? el("div", { class: "gruende" }, "Ausgeblendet: " + e.gruende.join("; ")) : null,
       text, textKnopf),
     el("div", { class: "k-rechts" },
       el("span", { class: "preis" }, preisText(e)),
       statusKnopf,
-      kiKnopf,
       el("button", { type: "button", class: "mini gefahr", onclick: () => verwerfe(e) }, "Löschen")));
 }
 
@@ -299,19 +293,6 @@ async function pruefeEine(e, knopf) {
   try {
     const r = await api("POST", `/api/auftraege/${zustand.aktiv}/treffer/${e.quelle}/${encodeURIComponent(e.id)}/pruefen`);
     knopf.textContent = { aktiv: "aktiv", reserviert: "reserviert", geloescht: "gelöscht" }[r.status] || r.status;
-    await zeichneErgebnisse();
-  } catch (err) {
-    knopf.textContent = "Fehler";
-    knopf.title = err.message;
-    knopf.disabled = false;
-  }
-}
-
-async function bewerteEine(e, knopf) {
-  knopf.disabled = true;
-  knopf.textContent = "bewerte …";
-  try {
-    await api("POST", `/api/auftraege/${zustand.aktiv}/treffer/${e.quelle}/${encodeURIComponent(e.id)}/bewerten`);
     await zeichneErgebnisse();
   } catch (err) {
     knopf.textContent = "Fehler";
@@ -337,7 +318,7 @@ function neuerAuftrag() {
     art: "allgemein", heimat: null, maxEntfernungKm: 0, autoscout24: false,
     fahrzeug: { kraftstoff: [], getriebe: "", ezVon: 0, ezBis: 0, kmMax: 0, aufbau: [] },
     motor: { bevorzugt: [], ausschluss: [], nurBevorzugte: false, pluspunkte: [] },
-    beschreibung: "", kiBewertung: false,
+    beschreibung: "",
   };
 }
 
@@ -380,8 +361,6 @@ function oeffneFormular(a) {
   $("f-motor-ausschluss").value = (m.ausschluss || []).join(", ");
   $("f-plus").value = (m.pluspunkte || []).join(", ");
   $("f-beschreibung").value = b.beschreibung || "";
-  $("f-ki").checked = !!b.kiBewertung;
-  $("f-ki-info").textContent = zustand.kiBereit ? "" : "Kein Sprachmodell eingerichtet (Einstellungen). Die Suchbeschreibung wird trotzdem gespeichert.";
   artWechsel();
   $("f-ort-eingabe").value = "";
   $("f-plz").value = "";
@@ -456,7 +435,6 @@ function leseFormular() {
     aufbau: [...document.querySelectorAll('input[name="aufbau"]:checked')].map((c) => c.value),
   };
   b.beschreibung = $("f-beschreibung").value.trim();
-  b.kiBewertung = $("f-ki").checked;
   b.motor = {
     bevorzugt: $("f-motor-bevorzugt").value.split("\n").map((x) => x.trim()).filter(Boolean),
     nurBevorzugte: $("f-motor-nur").checked,
@@ -597,10 +575,6 @@ async function oeffneVorlage(id) {
   $("btn-v-ersetzen").hidden = !vorlageFuer;
   $("v-titel").textContent = vorlageFuer ? "Auftrag als Vorlage" : "Auftrag aus Vorlage";
   $("v-text").value = vorlageFuer ? (await api("GET", "/api/auftraege/" + vorlageFuer + "/vorlage")).text : (await vorlageTexteHolen()).leer;
-  try {
-    const e = await api("GET", "/api/einstellungen");
-    $("v-ki").hidden = !e.kiBereit;
-  } catch { $("v-ki").hidden = true; }
   $("dlg-vorlage").showModal();
   $("v-text").focus();
 }
@@ -672,40 +646,9 @@ async function oeffneEinstellungen() {
   $("e-zeit").checked = e.zeitsteuerung;
   $("e-desktop").checked = e.desktop;
   $("e-ton").checked = e.ton;
-  zeigeKI(e);
   const v = await api("GET", "/api/version");
   $("e-info").textContent = "Version " + v.version;
   $("dlg-einstellungen").showModal();
-}
-
-function zeigeKI(e) {
-  zustand.kiBereit = !!e.kiBereit;
-  $("e-ki-anbieter").value = e.kiAnbieter || "google";
-  $("e-ki-modell").value = e.kiModell || "";
-  $("e-ki-schluessel").value = "";
-  $("e-ki-schluessel").placeholder = e.kiQuelle === "einstellung" ? "gespeichert – leer lassen, um ihn zu behalten"
-    : e.kiQuelle ? "aus Umgebungsvariable " + e.kiQuelle : "nicht gesetzt";
-  $("e-ki-info").textContent = e.kiBereit ? "Sprachmodell eingerichtet." : "Kein Schlüssel – das Programm arbeitet ohne Sprachmodell.";
-}
-
-async function speichereKI(extra) {
-  const e = await api("PUT", "/api/ki", Object.assign({
-    anbieter: $("e-ki-anbieter").value, modell: $("e-ki-modell").value.trim(), schluessel: $("e-ki-schluessel").value.trim(),
-  }, extra || {}));
-  zeigeKI(e);
-  return e;
-}
-
-async function kiAktion(knopf, aktion) {
-  knopf.disabled = true;
-  $("e-ki-info").textContent = "…";
-  try {
-    $("e-ki-info").textContent = await aktion();
-  } catch (err) {
-    $("e-ki-info").textContent = err.message;
-  } finally {
-    knopf.disabled = false;
-  }
 }
 
 async function speichereEinstellungen() {
@@ -750,42 +693,6 @@ function verbinde() {
   $("btn-v-neu").addEventListener("click", () => vorlageUebernehmen(false));
   $("btn-v-ersetzen").addEventListener("click", () => vorlageUebernehmen(true));
   for (const id of ["e-zeit", "e-desktop", "e-ton"]) $(id).addEventListener("change", speichereEinstellungen);
-  $("btn-ki-speichern").addEventListener("click", (ev) => kiAktion(ev.target, async () => {
-    const e = await speichereKI();
-    return e.kiBereit ? "Gespeichert." : "Gespeichert, aber kein Schlüssel vorhanden.";
-  }));
-  $("btn-ki-loeschen").addEventListener("click", (ev) => kiAktion(ev.target, async () => {
-    await speichereKI({ schluessel: "", schluesselLoeschen: true });
-    return "Schlüssel gelöscht.";
-  }));
-  $("btn-ki-modelle").addEventListener("click", (ev) => kiAktion(ev.target, async () => {
-    await speichereKI();
-    const r = await api("GET", "/api/ki/modelle");
-    $("e-ki-modelle").replaceChildren(...r.modelle.map((m) => el("option", { value: m })));
-    if (!$("e-ki-modell").value && r.standard) $("e-ki-modell").value = r.standard;
-    return r.modelle.length + " Modelle verfügbar" + (r.standard ? ", Standard: " + r.standard : "") + ".";
-  }));
-  $("btn-ki-test").addEventListener("click", (ev) => kiAktion(ev.target, async () => {
-    await speichereKI();
-    const r = await api("POST", "/api/ki/test");
-    return "Antwort von " + r.modell + ": " + r.antwort;
-  }));
-  $("btn-v-ki").addEventListener("click", async (ev) => {
-    ev.target.disabled = true;
-    $("v-fehler").hidden = true;
-    $("v-info").textContent = "Sprachmodell füllt die Vorlage aus …";
-    try {
-      const r = await api("POST", "/api/ki/vorlage", { beschreibung: $("v-beschreibung").value });
-      $("v-text").value = r.text;
-      $("v-info").textContent = "Ausgefüllt von " + r.modell + ". Bitte prüfen, dann anlegen.";
-      if (r.zeilen.length) zeigeVorlageFehler({ daten: { zeilen: r.zeilen } });
-    } catch (err) {
-      $("v-info").textContent = "";
-      zeigeVorlageFehler(err);
-    } finally {
-      ev.target.disabled = false;
-    }
-  });
   $("btn-meldungtest").addEventListener("click", async () => {
     const r = await api("POST", "/api/meldung-test");
     $("e-info").textContent = r.ok ? "Meldung und Ton ausgegeben." : r.fehler.join("; ");
@@ -801,7 +708,6 @@ async function start() {
   verbinde();
   try { zustand.standardliste = await api("GET", "/api/standardliste"); } catch { zustand.standardliste = []; }
   $("f-standardliste").textContent = "Standardliste: " + zustand.standardliste.join(", ");
-  try { zustand.kiBereit = !!(await api("GET", "/api/einstellungen")).kiBereit; } catch { zustand.kiBereit = false; }
   await ladeAuftraege();
   if (zustand.auftraege.length) await waehle([...zustand.auftraege].sort((a, b) => a.name.localeCompare(b.name, "de"))[0].id);
   await aktualisiereStatus();

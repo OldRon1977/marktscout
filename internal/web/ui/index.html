@@ -177,12 +177,10 @@
         </fieldset>
 
         <fieldset>
-          <legend>Sprachmodell</legend>
-          <label>Suchbeschreibung in eigenen Worten (Grundlage der KI-Bewertung)
+          <legend>Notiz</legend>
+          <label>Suchbeschreibung in eigenen Worten
             <textarea id="f-beschreibung" rows="4"></textarea>
           </label>
-          <label class="haken"><input type="checkbox" id="f-ki"> Neue Anzeigen nach jedem Lauf vom Sprachmodell bewerten (höchstens 20 je Lauf)</label>
-          <p id="f-ki-info" class="leise-text"></p>
         </fieldset>
 
         <fieldset>
@@ -209,27 +207,6 @@
     <label class="haken"><input type="checkbox" id="e-zeit"> Zeitsteuerung</label>
     <label class="haken"><input type="checkbox" id="e-desktop"> Desktopmeldung bei neuen Anzeigen</label>
     <label class="haken"><input type="checkbox" id="e-ton"> Ton bei neuen Anzeigen</label>
-    <fieldset class="ki">
-      <legend>Sprachmodell (optional)</legend>
-      <p class="leise-text">Für „Mit Sprachmodell ausfüllen“ und die KI-Bewertung von Anzeigen. Der Schlüssel liegt in der Datendatei neben dem Programm. Anzeigentexte gehen dabei an den Anbieter; Telefonnummern und E-Mail-Adressen werden vorher entfernt.</p>
-      <label>Anbieter
-        <select id="e-ki-anbieter">
-          <option value="google">Google Gemini</option>
-          <option value="anthropic">Anthropic Claude</option>
-          <option value="openai">OpenAI</option>
-        </select>
-      </label>
-      <label>API-Schlüssel <input id="e-ki-schluessel" type="password" autocomplete="off" spellcheck="false"></label>
-      <label>Modell (leer = Standard) <input id="e-ki-modell" list="e-ki-modelle" autocomplete="off" spellcheck="false"></label>
-      <datalist id="e-ki-modelle"></datalist>
-      <div class="knopfreihe">
-        <button type="button" id="btn-ki-speichern">Speichern</button>
-        <button type="button" id="btn-ki-modelle">Modelle laden</button>
-        <button type="button" id="btn-ki-test">Verbindung testen</button>
-        <button type="button" id="btn-ki-loeschen" class="gefahr">Schlüssel löschen</button>
-      </div>
-      <p id="e-ki-info" class="leise-text" aria-live="polite"></p>
-    </fieldset>
     <div class="knopfreihe">
       <button type="button" id="btn-meldungtest">Meldung testen</button>
       <a id="lnk-log" class="knopf" href="/api/log" download>Logdatei speichern</a>
@@ -250,12 +227,6 @@
       <button type="button" id="btn-v-anleitung">Anleitung für ChatGPT kopieren</button>
       <button type="button" id="btn-v-kopieren">Text kopieren</button>
     </div>
-    <section id="v-ki" hidden>
-      <label>Suchbeschreibung für das Sprachmodell
-        <textarea id="v-beschreibung" rows="5" placeholder="Ich suche einen zuverlässigen Benziner …"></textarea>
-      </label>
-      <button type="button" id="btn-v-ki">Mit Sprachmodell ausfüllen</button>
-    </section>
     <label>Vorlage <textarea id="v-text" rows="18" spellcheck="false"></textarea></label>
     <div id="v-fehler" class="fehlerkasten" role="alert" hidden></div>
     <p id="v-info" class="leise-text" aria-live="polite"></p>

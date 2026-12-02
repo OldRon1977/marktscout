@@ -133,7 +133,6 @@ func starte(datenVerz string, port int, browser, tray bool) error {
 		Melder:  web.StandardMelder(),
 		Beenden: beende,
 	}
-	srv.Lauf.KI = srv.KIModell
 	if _, _, err := srv.Starte(ctx, adresse); err != nil {
 		if laeuftSchon(url) {
 			if browser {

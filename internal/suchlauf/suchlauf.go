@@ -14,7 +14,6 @@ import (
 	"github.com/OldRon1977/marktscout/internal/kleinanzeigen"
 	"github.com/OldRon1977/marktscout/internal/marktplaats"
 	"github.com/OldRon1977/marktscout/internal/speicher"
-	"github.com/OldRon1977/marktscout/internal/sprachmodell"
 	"github.com/OldRon1977/marktscout/internal/textpruefung"
 )
 
@@ -26,8 +25,6 @@ type Lauf struct {
 	AS       *autoscout24.Anbindung
 	Bewerter textpruefung.Bewerter
 	Log      *slog.Logger
-	// KI liefert das eingestellte Sprachmodell; nil oder Fehler = keine KI-Bewertung.
-	KI func(ctx context.Context) (sprachmodell.Modell, error)
 }
 
 // Bericht über einen Suchlauf.
@@ -38,7 +35,6 @@ type Bericht struct {
 	Details      int      `json:"details"`
 	Nachgeprueft int      `json:"nachgeprueft"` // im Lauf nicht mehr gefundene Anzeigen, Status geprüft
 	Geloescht    int      `json:"geloescht"`    // davon nicht mehr online
-	Bewertet     int      `json:"bewertet"`     // vom Sprachmodell bewertet
 	Fehler       []string `json:"fehler,omitempty"`
 }
 
@@ -200,16 +196,6 @@ func (l *Lauf) Suche(ctx context.Context, id int64, fortschritt func(string)) (B
 			b.NeuSichtbar++
 		}
 	}
-	if a.KIBewertung {
-		n, err := l.BewerteNeue(ctx, id, MaxKIBewertungen, fortschritt)
-		b.Bewertet = n
-		if err != nil {
-			if ctx.Err() != nil {
-				return b, ctx.Err()
-			}
-			b.Fehler = append(b.Fehler, "KI-Bewertung: "+err.Error())
-		}
-	}
 	if err := l.DB.BeendeLauf(id, time.Now(), strings.Join(b.Fehler, "\n")); err != nil {
 		return b, err
 	}
@@ -358,121 +344,4 @@ func Faellig(a auftrag.Auftrag, jetzt time.Time) bool {
 		return false
 	}
 	return a.LetzterLauf == nil || jetzt.Sub(*a.LetzterLauf) >= time.Duration(a.IntervallMin)*time.Minute
-}
-
-// MaxKIBewertungen begrenzt die Bewertungen durch das Sprachmodell je Lauf.
-const MaxKIBewertungen = 20
-
-func (l *Lauf) modell(ctx context.Context) (sprachmodell.Modell, error) {
-	if l.KI == nil {
-		return nil, sprachmodell.ErrKeinSchluessel
-	}
-	return l.KI(ctx)
-}
-
-// BewerteNeue lässt sichtbare, noch nicht bewertete Anzeigen vom Sprachmodell bewerten,
-// neue zuerst, höchstens max.
-func (l *Lauf) BewerteNeue(ctx context.Context, auftragID int64, max int, fortschritt func(string)) (int, error) {
-	a, err := l.DB.Auftrag(auftragID)
-	if err != nil {
-		return 0, err
-	}
-	m, err := l.modell(ctx)
-	if err != nil {
-		return 0, err
-	}
-	tr, err := l.DB.Treffer(auftragID, speicher.TrefferFilter{})
-	if err != nil {
-		return 0, err
-	}
-	bw, err := l.DB.Bewertungen(auftragID)
-	if err != nil {
-		return 0, err
-	}
-	var offen []Eintrag
-	for _, e := range Bewerte(a, tr, l.Bewerter) {
-		if e.Sichtbar && e.BeschreibungVollstaendig {
-			if _, da := bw[string(e.Quelle)+"/"+e.ID]; !da {
-				offen = append(offen, e)
-			}
-		}
-	}
-	for i, j := 0, len(offen)-1; i < j; i, j = i+1, j-1 {
-		offen[i], offen[j] = offen[j], offen[i] // Treffer kommen nach Fundzeit aufsteigend
-	}
-	if len(offen) > max {
-		offen = offen[:max]
-	}
-	n := 0
-	for i, e := range offen {
-		melde(fortschritt, "KI-Bewertung: %d von %d", i+1, len(offen))
-		text, err := sprachmodell.BewerteAnzeige(ctx, m, beschreibung(a), e.Anzeige, e.HeimatKm)
-		if err != nil {
-			l.log().Warn("ki-bewertung", "quelle", e.Quelle, "id", e.ID, "modell", m.Name(), "fehler", err)
-			return n, err
-		}
-		if err := l.DB.SpeichereBewertung(auftragID, e.Quelle, e.ID, text, time.Now()); err != nil {
-			return n, err
-		}
-		n++
-	}
-	l.log().Info("ki-bewertung", "auftrag", auftragID, "bewertet", n, "modell", m.Name())
-	return n, nil
-}
-
-// beschreibung: eigene Suchbeschreibung, sonst eine aus den Vorgaben des Auftrags.
-func beschreibung(a auftrag.Auftrag) string {
-	if a.Beschreibung != "" {
-		return a.Beschreibung
-	}
-	t := []string{"Suche: " + a.Suchbegriff}
-	f := a.Fahrzeug
-	if len(f.Kraftstoff) > 0 {
-		t = append(t, "Kraftstoff: "+strings.Join(f.Kraftstoff, ", "))
-	}
-	if f.Getriebe != "" {
-		t = append(t, "Getriebe: "+f.Getriebe)
-	}
-	if len(a.Motor.Bevorzugt) > 0 {
-		t = append(t, "Bevorzugte Motoren: "+strings.Join(a.Motor.Bevorzugt, "; "))
-	}
-	if len(a.Motor.Ausschluss) > 0 {
-		t = append(t, "Zu meiden: "+strings.Join(a.Motor.Ausschluss, ", "))
-	}
-	if a.Preis.SuchpreisCent > 0 {
-		t = append(t, fmt.Sprintf("Budget: %d €", a.Preis.SuchpreisCent/100))
-	}
-	return strings.Join(t, "\n")
-}
-
-// BewerteEine lässt eine Anzeige eines Auftrags vom Sprachmodell bewerten.
-func (l *Lauf) BewerteEine(ctx context.Context, auftragID int64, q anzeige.Quelle, id string) (string, error) {
-	a, err := l.DB.Auftrag(auftragID)
-	if err != nil {
-		return "", err
-	}
-	m, err := l.modell(ctx)
-	if err != nil {
-		return "", err
-	}
-	tr, err := l.DB.Treffer(auftragID, speicher.TrefferFilter{})
-	if err != nil {
-		return "", err
-	}
-	for _, t := range tr {
-		if t.Quelle == q && t.ID == id {
-			if !t.BeschreibungVollstaendig && t.Status != anzeige.StatusGeloescht {
-				if err := l.ladeDetail(ctx, t.Anzeige); err != nil {
-					return "", err
-				}
-				return l.BewerteEine(ctx, auftragID, q, id)
-			}
-			text, err := sprachmodell.BewerteAnzeige(ctx, m, beschreibung(a), t.Anzeige, HeimatKm(a, t))
-			if err != nil {
-				return "", err
-			}
-			return text, l.DB.SpeichereBewertung(auftragID, q, id, text, time.Now())
-		}
-	}
-	return "", speicher.ErrNichtGefunden
 }

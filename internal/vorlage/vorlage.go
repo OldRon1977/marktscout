@@ -1,7 +1,7 @@
 // Package vorlage liest und schreibt Suchaufträge als ausfüllbare Textvorlage.
 //
-// Die Vorlage kann von Hand, von einem Chat-Sprachmodell (über die Anleitung) oder vom
-// eingebauten Sprachmodell ausgefüllt werden. Lies prüft jede Zeile und meldet Fehler
+// Die Vorlage kann von Hand oder von einem Chat-Sprachmodell (über die Anleitung)
+// ausgefüllt werden. Lies prüft jede Zeile und meldet Fehler
 // mit Zeilennummer. Orte werden hier nur gelesen; Koordinaten der Heimat und
 // Ort-Kennungen von kleinanzeigen.de ermittelt der Aufrufer.
 package vorlage
@@ -29,7 +29,7 @@ func Leer() string {
 
 art: auto                      # auto | allgemein
 name:                          # Name des Suchauftrags
-beschreibung:                  # Suchbeschreibung in eigenen Worten (für die KI-Bewertung); weitere Zeilen eingerückt
+beschreibung:                  # Suchbeschreibung in eigenen Worten (Notiz); weitere Zeilen eingerückt
 suchbegriffe:                  # Komma-Liste; bei auto als „Marke Modell“ (ford focus, toyota avensis); leer = alle Marken
 heimat:                        # Land und Postleitzahl, z. B. NL 6049 oder DE 41372
 max_entfernung_km:             # Luftlinie ab Heimat, z. B. 100; Anzeigen weiter weg werden ausgeblendet
@@ -58,7 +58,6 @@ pflichtwoerter:                # müssen in Titel oder Text stehen
 ausschlusswoerter:             # blenden Anzeigen mit dem Wort im Titel aus
 intervall_min: 0               # 0 = keine Zeitsteuerung, sonst mindestens 10
 seiten_je_ort: 4               # Ergebnisseiten je Ort, Suchbegriff und Seite
-ki_bewertung: nein             # ja = neue Anzeigen nach jedem Lauf vom Sprachmodell bewerten lassen
 `
 }
 
@@ -197,7 +196,7 @@ var felderListe = map[string]bool{
 	"autoscout24": true, "orte_de": true, "orte_nl": true, "preis_max": true, "preis_min": true, "preis_toleranz": true,
 	"kraftstoff": true, "getriebe": true, "erstzulassung": true, "km_max": true, "aufbau": true, "motor_bevorzugt": true,
 	"nur_bevorzugte_motoren": true, "motor_ausschliessen": true, "pluspunkte": true, "pflichtwoerter": true,
-	"ausschlusswoerter": true, "intervall_min": true, "seiten_je_ort": true, "ki_bewertung": true,
+	"ausschlusswoerter": true, "intervall_min": true, "seiten_je_ort": true,
 }
 
 // eintraege: Komma-Liste hinter dem Feld und eingerückte Zeilen.
@@ -368,7 +367,6 @@ func Lies(text string) (Ergebnis, []Fehler) {
 	if w := hole("seiten_je_ort"); w.text != "" {
 		a.MaxSeiten = zahl(w, &fehler)
 	}
-	a.KIBewertung = janein(hole("ki_bewertung"), &fehler)
 	a.AusschlussModus, a.StandardModus = textpruefung.Titel, textpruefung.Titel
 	erg.Auftrag = a
 	return erg, fehler
@@ -470,6 +468,5 @@ func Schreibe(a auftrag.Auftrag) string {
 	feld("ausschlusswoerter", strings.Join(a.Ausschluss, ", "))
 	feld("intervall_min", strconv.Itoa(a.IntervallMin))
 	feld("seiten_je_ort", strconv.Itoa(a.MaxSeiten))
-	feld("ki_bewertung", ja(a.KIBewertung))
 	return b.String()
 }

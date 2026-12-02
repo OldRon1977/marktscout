@@ -56,7 +56,6 @@ pflichtwoerter:
 ausschlusswoerter: Motorschaden, motorschade
 intervall_min: 60
 seiten_je_ort: 2
-ki_bewertung: ja
 ` + "```\n\nViel Erfolg bei der Suche."
 
 func TestChatAntwortLesen(t *testing.T) {
@@ -91,8 +90,8 @@ func TestChatAntwortLesen(t *testing.T) {
 	if len(a.Motor.Bevorzugt) != 3 || a.Motor.Bevorzugt[0] != "Ford 1.6 Ti-VCT" || len(a.Motor.Ausschluss) != 5 || len(a.Motor.Pluspunkte) != 4 {
 		t.Errorf("Motor %+v", a.Motor)
 	}
-	if a.IntervallMin != 60 || a.MaxSeiten != 2 || !a.KIBewertung || len(a.Ausschluss) != 2 {
-		t.Errorf("Ausführung: %d min, %d Seiten, KI %v, Ausschluss %v", a.IntervallMin, a.MaxSeiten, a.KIBewertung, a.Ausschluss)
+	if a.IntervallMin != 60 || a.MaxSeiten != 2 || len(a.Ausschluss) != 2 {
+		t.Errorf("Ausführung: %d min, %d Seiten, Ausschluss %v", a.IntervallMin, a.MaxSeiten, a.Ausschluss)
 	}
 }
 

@@ -97,7 +97,6 @@ mark.verneint { background: var(--mark-vern); }
 mark.motor_ausschluss { background: var(--mark-aus); }
 mark.plus { background: var(--mark-plus); }
 .k-fahrzeug { font-size: .85rem; }
-.bewertung { font-size: .86rem; margin-top: .35rem; padding: .35rem .5rem; border-left: 3px solid var(--akzent); background: var(--grund); white-space: pre-wrap; }
 .gruppe-haken { display: flex; flex-wrap: wrap; gap: .2rem 1rem; align-items: center; margin: .4rem 0; }
 .gruppe-haken label { margin: 0; }
 textarea { font: inherit; padding: .35rem .5rem; border: 1px solid var(--linie); border-radius: 6px; background: var(--flaeche); color: var(--text); width: 100%; max-width: 42rem; display: block; margin-top: .15rem; }
@@ -137,4 +136,3 @@ dialog::backdrop { background: rgba(0,0,0,.35); }
 #dlg-vorlage textarea#v-beschreibung { max-width: none; }
 #btn-vorlage { width: 100%; margin-top: .4rem; }
 #dlg-einstellungen { width: min(40rem, 95vw); }
-fieldset.ki { margin-top: 1rem; }

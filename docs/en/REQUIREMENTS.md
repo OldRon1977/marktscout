@@ -24,7 +24,6 @@ Deutsch: [../de/ANFORDERUNGEN.md](../de/ANFORDERUNGEN.md)
 - Automatically via GitHub Actions on every push and once daily: Go tests on Linux and Windows, UI tests on Linux.
 - UI tests with Playwright in a real browser against the running program.
 - Live tests also run on GitHub servers; all sites respond there.
-- Live tests of the language models run only when a key is set as environment variable (in GitHub Actions as repository secret).
 
 ## Sources
 
@@ -76,15 +75,6 @@ Deutsch: [../de/ANFORDERUNGEN.md](../de/ANFORDERUNGEN.md)
 - Pasted template: the content of a code block counts, text around it is ignored. Errors are reported with line numbers.
 - German places as postcode or exact place name; ambiguous names are an error.
 - An existing profile can be exported as a template, edited and replaced.
-
-## Language model (optional)
-
-- Provider selectable: Google Gemini, Anthropic Claude, OpenAI.
-- Key in the settings (data file) or as environment variable (`GEMINI_API_KEY`/`GOOGLE_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`). The key is never displayed and never logged. Changing the provider discards the stored key.
-- Model freely selectable, list retrievable from the provider. Without a choice: Anthropic `claude-opus-5-5`, Google the newest "gemini-X-flash", OpenAI the newest "gpt-X-mini".
-- Fill in the template: from a search description; if the check reports errors, the model gets them once for correction.
-- Rate a listing: engine (with engine code if determinable), reliability, risks, maintenance, price, conclusion; based on the profile's search description. Individually via button or after every run for new visible listings (at most 20 per run). Phone numbers and e-mail addresses are removed from the text before sending.
-- Without a key the program works fully without a language model.
 
 ## Text check
 

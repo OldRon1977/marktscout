@@ -32,9 +32,8 @@ type Eintrag struct {
 	Markiert   bool                    `json:"markiert"` // enthält Ausschlusswort (nicht ausgeblendet)
 
 	// HeimatKm: Luftlinie ab Heimat, -1 = unbekannt
-	HeimatKm  float64                 `json:"heimatKm"`
-	Motor     *fahrzeug.MotorErgebnis `json:"motor,omitempty"`
-	Bewertung *speicher.Bewertung     `json:"bewertung,omitempty"`
+	HeimatKm float64                 `json:"heimatKm"`
+	Motor    *fahrzeug.MotorErgebnis `json:"motor,omitempty"`
 }
 
 // HeimatKm liefert die Luftlinie einer Anzeige ab der Heimat des Auftrags (-1 = unbekannt).

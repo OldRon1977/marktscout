@@ -16,9 +16,8 @@ English: [../en/ARCHITECTURE.md](../en/ARCHITECTURE.md)
 | `internal/preis` | Obergrenze, Toleranz, Mindestpreis, VB-Spielraum, Seitengrenzen |
 | `internal/textpruefung` | Schnittstelle `Bewerter`; `Regelwerk`: Pflicht-/Ausschlusswörter, Verneinung, Vergleichserkennung |
 | `internal/auftrag` | Suchauftrag und Eingabeprüfung |
-| `internal/speicher` | SQLite-Datei: Aufträge, Anzeigen (mit Fahrzeugdaten), Treffer, Bewertungen, Einstellungen; Ergänzung des Datenformats mit Sicherungskopie |
+| `internal/speicher` | SQLite-Datei: Aufträge, Anzeigen (mit Fahrzeugdaten), Treffer, Einstellungen; Ergänzung des Datenformats mit Sicherungskopie |
 | `internal/vorlage` | Suchauftrag als Textvorlage lesen und schreiben, Anleitung für Chat-Sprachmodelle |
-| `internal/sprachmodell` | Anthropic (offizielles Go-SDK), OpenAI und Google (HTTP): Modellliste, Vorlage ausfüllen, Anzeige bewerten; Drosselung 4 s je Anbieter |
 | `internal/suchlauf` | Suchlauf, Statusprüfung, Ergebnisliste (Bewertung, Gruppierung, Sortierung) |
 | `internal/web` | JSON-Schnittstelle, eingebettete Oberfläche (`ui/`), Warteschlange, Zeitsteuerung, Meldungen |
 | `internal/protokoll` | Logdatei mit Rotation (2 MB, 3 ältere Dateien), Export |
@@ -35,8 +34,7 @@ English: [../en/ARCHITECTURE.md](../en/ARCHITECTURE.md)
 3. Jede Anzeige wird gespeichert und dem Auftrag zugeordnet. Dieselbe Anzeige aus mehreren Orten wird einmal geführt, mit der kürzesten Entfernung. Fahrzeugdaten aus Suche und Detailseite werden zusammengeführt. Vom Nutzer gelöschte Treffer bleiben gelöscht.
 4. Detailseiten nur für Anzeigen ohne vollständige Beschreibung, die die Vorprüfung bestehen: Preis, Titel, Fahrzeugfilter, Entfernung, Motor-Ausschluss im Titel.
 5. Nachprüfung der Anzeigen, die der Lauf nicht mehr gefunden hat (Status älter als 6 h, höchstens 40).
-6. Bei eingeschalteter KI-Bewertung: neue sichtbare Anzeigen ohne Bewertung an das Sprachmodell (höchstens 20).
-7. Zeitpunkt und Fehler des Laufs speichern; neue sichtbare Treffer zählen; ggf. Meldung und Ton.
+6. Zeitpunkt und Fehler des Laufs speichern; neue sichtbare Treffer zählen; ggf. Meldung und Ton.
 
 Die Bewertung (Preis, Text, Fahrzeug, Entfernung, Motor) wird nicht gespeichert, sondern bei jeder Anzeige der Liste aus Auftrag und Anzeige berechnet. Änderungen am Auftrag wirken sofort auf vorhandene Treffer.
 
@@ -62,8 +60,7 @@ Die Bewertung (Preis, Text, Fahrzeug, Entfernung, Motor) wird nicht gespeichert,
 | Bereich | Art |
 |---|---|
 | `kleinanzeigen`, `marktplaats`, `autoscout24`, `suchlauf` (Live-Test), `web` (Ortsvorschläge, Vorlage) | live gegen die echten Seiten |
-| `sprachmodell` (Live-Test) | live gegen die Anbieter, nur mit Schlüssel in der Umgebung |
-| `fahrzeug`, `vorlage`, `sprachmodell` (ohne Netz) | echte Funktionen mit echten Eingaben |
+| `fahrzeug`, `vorlage` | echte Funktionen mit echten Eingaben |
 | `preis`, `textpruefung`, `suchlauf` (Liste), `auftrag` | echte Funktionen mit echten Eingaben |
 | `speicher`, `protokoll` | echte Dateien im Temp-Verzeichnis |
 | `web` | echter Server auf 127.0.0.1 |

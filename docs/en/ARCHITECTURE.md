@@ -16,9 +16,8 @@ Deutsch: [../de/AUFBAU.md](../de/AUFBAU.md)
 | `internal/preis` | upper limit, tolerance, minimum price, negotiation margin, site limits |
 | `internal/textpruefung` | interface `Bewerter`; `Regelwerk`: required/excluded words, negation, comparison detection |
 | `internal/auftrag` | search profile and input validation |
-| `internal/speicher` | SQLite file: profiles, listings (with vehicle data), matches, ratings, settings; data format extension with backup copy |
+| `internal/speicher` | SQLite file: profiles, listings (with vehicle data), matches, settings; data format extension with backup copy |
 | `internal/vorlage` | read and write a search profile as text template, instructions for chat language models |
-| `internal/sprachmodell` | Anthropic (official Go SDK), OpenAI and Google (HTTP): model list, fill in template, rate listing; 4 s throttling per provider |
 | `internal/suchlauf` | search run, status check, result list (evaluation, grouping, sorting) |
 | `internal/web` | JSON API, embedded UI (`ui/`), job queue, scheduling, notifications |
 | `internal/protokoll` | log file with rotation (2 MB, 3 older files), export |
@@ -35,8 +34,7 @@ Deutsch: [../de/AUFBAU.md](../de/AUFBAU.md)
 3. Every listing is stored and linked to the profile. The same listing found from several places is kept once, with the shortest distance. Vehicle data from search and detail page are merged. Matches deleted by the user stay deleted.
 4. Detail pages only for listings without full description that pass the pre-check: price, title, vehicle filters, distance, engine exclusion in the title.
 5. Re-check of listings the run no longer found (status older than 6 h, at most 40).
-6. With AI rating switched on: new visible listings without rating go to the language model (at most 20).
-7. Store time and errors of the run; count new visible matches; notification and sound if enabled.
+6. Store time and errors of the run; count new visible matches; notification and sound if enabled.
 
 The evaluation (price, text, vehicle, distance, engine) is not stored but computed for every listing in the list from profile and listing. Changes to the profile take effect on existing matches immediately.
 
@@ -62,8 +60,7 @@ The evaluation (price, text, vehicle, distance, engine) is not stored but comput
 | Area | Kind |
 |---|---|
 | `kleinanzeigen`, `marktplaats`, `autoscout24`, `suchlauf` (live test), `web` (place suggestions, template) | live against the real sites |
-| `sprachmodell` (live test) | live against the providers, only with a key in the environment |
-| `fahrzeug`, `vorlage`, `sprachmodell` (offline) | real functions with real input |
+| `fahrzeug`, `vorlage` | real functions with real input |
 | `preis`, `textpruefung`, `suchlauf` (list), `auftrag` | real functions with real input |
 | `speicher`, `protokoll` | real files in a temp folder |
 | `web` | real server on 127.0.0.1 |

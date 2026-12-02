@@ -24,7 +24,6 @@ import (
 	"github.com/OldRon1977/marktscout/internal/melden"
 	"github.com/OldRon1977/marktscout/internal/protokoll"
 	"github.com/OldRon1977/marktscout/internal/speicher"
-	"github.com/OldRon1977/marktscout/internal/sprachmodell"
 	"github.com/OldRon1977/marktscout/internal/suchlauf"
 	"github.com/OldRon1977/marktscout/internal/symbol"
 	"github.com/OldRon1977/marktscout/internal/textpruefung"
@@ -43,9 +42,6 @@ const (
 	EinstZeitsteuerung = "zeitsteuerung"
 	EinstDesktop       = "desktop"
 	EinstTon           = "ton"
-	EinstKIAnbieter    = "ki_anbieter"
-	EinstKIModell      = "ki_modell"
-	EinstKISchluessel  = "ki_schluessel" // nie ausgeben oder protokollieren
 )
 
 // Melder gibt Benachrichtigungen aus. Desktop und Ton sind austauschbar, damit der
@@ -153,11 +149,6 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /api/auftraege/{id}/ergebnisse", s.ergebnisse)
 	m.HandleFunc("DELETE /api/auftraege/{id}/treffer/{quelle}/{aid}", s.verwerfe)
 	m.HandleFunc("POST /api/auftraege/{id}/treffer/{quelle}/{aid}/pruefen", s.pruefeEine)
-	m.HandleFunc("POST /api/auftraege/{id}/treffer/{quelle}/{aid}/bewerten", s.bewerteEine)
-	m.HandleFunc("PUT /api/ki", s.setzeKI)
-	m.HandleFunc("GET /api/ki/modelle", s.kiModelle)
-	m.HandleFunc("POST /api/ki/test", s.kiTest)
-	m.HandleFunc("POST /api/ki/vorlage", s.kiVorlage)
 	m.HandleFunc("GET /api/orte", s.orte)
 	m.HandleFunc("GET /api/heimat", s.heimat)
 	m.HandleFunc("GET /api/vorlage", func(w http.ResponseWriter, r *http.Request) {
@@ -358,19 +349,6 @@ func (s *Server) ergebnisse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	l := suchlauf.Ergebnisse(a, tr, s.Lauf.Bewerter, r.URL.Query().Get("ausgeblendete") == "1")
-	bw, err := s.DB.Bewertungen(id)
-	if err != nil {
-		dbFehler(w, err)
-		return
-	}
-	for gi := range l.Gruppen {
-		for ei := range l.Gruppen[gi].Eintraege {
-			e := &l.Gruppen[gi].Eintraege[ei]
-			if b, ok := bw[string(e.Quelle)+"/"+e.ID]; ok {
-				e.Bewertung = &b
-			}
-		}
-	}
 	schreibe(w, l)
 }
 
@@ -465,162 +443,16 @@ func (s *Server) orte(w http.ResponseWriter, r *http.Request) {
 
 // --- Einstellungen und Log ---
 
-// Einstellungen der Oberfläche. Der KI-Schlüssel selbst wird nie ausgegeben.
+// Einstellungen der Oberfläche.
 type Einstellungen struct {
 	Zeitsteuerung bool `json:"zeitsteuerung"`
 	Desktop       bool `json:"desktop"`
 	Ton           bool `json:"ton"`
-
-	KIAnbieter string `json:"kiAnbieter"`
-	KIModell   string `json:"kiModell"`
-	KIQuelle   string `json:"kiQuelle"` // "einstellung", Name der Umgebungsvariable oder ""
-	KIBereit   bool   `json:"kiBereit"`
 }
 
 func (s *Server) leseEinstellungen() Einstellungen {
 	b := func(k string) bool { v, _ := s.DB.Einstellung(k, "1"); return v == "1" }
-	e := Einstellungen{Zeitsteuerung: b(EinstZeitsteuerung), Desktop: b(EinstDesktop), Ton: b(EinstTon)}
-	k := s.kiEinstellung()
-	e.KIAnbieter, e.KIModell = string(k.Anbieter), k.Modell
-	if gespeichert, _ := s.DB.Einstellung(EinstKISchluessel, ""); gespeichert != "" {
-		e.KIQuelle = "einstellung"
-	} else if _, v := sprachmodell.SchluesselAusUmgebung(k.Anbieter); v != "" {
-		e.KIQuelle = v
-	}
-	e.KIBereit = k.Schluessel != ""
-	return e
-}
-
-// kiEinstellung liest Anbieter, Modell und Schlüssel (Einstellung, sonst Umgebung).
-func (s *Server) kiEinstellung() sprachmodell.Einstellung {
-	anb, _ := s.DB.Einstellung(EinstKIAnbieter, string(sprachmodell.Google))
-	mod, _ := s.DB.Einstellung(EinstKIModell, "")
-	sch, _ := s.DB.Einstellung(EinstKISchluessel, "")
-	e := sprachmodell.Einstellung{Anbieter: sprachmodell.Anbieter(anb), Modell: mod, Schluessel: sch}
-	if e.Schluessel == "" {
-		e.Schluessel, _ = sprachmodell.SchluesselAusUmgebung(e.Anbieter)
-	}
-	return e
-}
-
-// KIModell liefert das eingestellte Sprachmodell (für den Suchlauf).
-func (s *Server) KIModell(ctx context.Context) (sprachmodell.Modell, error) {
-	return sprachmodell.Neu(ctx, s.kiEinstellung())
-}
-
-// KIAnfrage ändert die KI-Einstellungen. Ein leerer Schlüssel lässt den gespeicherten
-// unverändert; SchluesselLoeschen entfernt ihn.
-type KIAnfrage struct {
-	Anbieter           string `json:"anbieter"`
-	Modell             string `json:"modell"`
-	Schluessel         string `json:"schluessel"`
-	SchluesselLoeschen bool   `json:"schluesselLoeschen"`
-}
-
-func (s *Server) setzeKI(w http.ResponseWriter, r *http.Request) {
-	var k KIAnfrage
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&k); err != nil {
-		fehler(w, http.StatusBadRequest, err)
-		return
-	}
-	if !sprachmodell.Anbieter(k.Anbieter).Gueltig() {
-		fehler(w, http.StatusUnprocessableEntity, errors.New("Anbieter: anthropic, openai oder google"))
-		return
-	}
-	alt, _ := s.DB.Einstellung(EinstKIAnbieter, string(sprachmodell.Google))
-	werte := map[string]string{EinstKIAnbieter: k.Anbieter, EinstKIModell: strings.TrimSpace(k.Modell)}
-	if sch := strings.TrimSpace(k.Schluessel); sch != "" {
-		werte[EinstKISchluessel] = sch
-	} else if k.SchluesselLoeschen || alt != k.Anbieter {
-		// Ein Schlüssel gilt nur für seinen Anbieter.
-		werte[EinstKISchluessel] = ""
-	}
-	for kk, v := range werte {
-		if err := s.DB.SetzeEinstellung(kk, v); err != nil {
-			dbFehler(w, err)
-			return
-		}
-	}
-	s.Log.Info("ki-einstellung", "anbieter", k.Anbieter, "modell", k.Modell, "schluessel_neu", k.Schluessel != "")
-	schreibe(w, s.leseEinstellungen())
-}
-
-func (s *Server) kiModelle(w http.ResponseWriter, r *http.Request) {
-	c, abbruch := context.WithTimeout(r.Context(), 60*time.Second)
-	defer abbruch()
-	e := s.kiEinstellung()
-	liste, err := sprachmodell.Modelle(c, e)
-	if err != nil {
-		fehler(w, http.StatusBadGateway, err)
-		return
-	}
-	schreibe(w, map[string]any{"modelle": liste, "standard": sprachmodell.WaehleStandard(e.Anbieter, liste)})
-}
-
-func (s *Server) kiTest(w http.ResponseWriter, r *http.Request) {
-	c, abbruch := context.WithTimeout(r.Context(), 2*time.Minute)
-	defer abbruch()
-	m, err := s.KIModell(c)
-	if err != nil {
-		fehler(w, http.StatusBadGateway, err)
-		return
-	}
-	antwort, err := m.Frage(c, "Antworte nur mit dem Wort OK.", "Verbindungstest")
-	if err != nil {
-		fehler(w, http.StatusBadGateway, err)
-		return
-	}
-	schreibe(w, map[string]string{"modell": m.Name(), "antwort": antwort})
-}
-
-func (s *Server) kiVorlage(w http.ResponseWriter, r *http.Request) {
-	var anf struct {
-		Beschreibung string `json:"beschreibung"`
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&anf); err != nil {
-		fehler(w, http.StatusBadRequest, err)
-		return
-	}
-	c, abbruch := context.WithTimeout(r.Context(), 5*time.Minute)
-	defer abbruch()
-	m, err := s.KIModell(c)
-	if err != nil {
-		fehler(w, http.StatusBadGateway, err)
-		return
-	}
-	text, zeilen, err := sprachmodell.FuelleVorlage(c, m, anf.Beschreibung)
-	if err != nil {
-		fehler(w, http.StatusBadGateway, err)
-		return
-	}
-	if zeilen == nil {
-		zeilen = []vorlage.Fehler{}
-	}
-	s.Log.Info("ki-vorlage", "modell", m.Name(), "fehler", len(zeilen))
-	schreibe(w, map[string]any{"text": text, "zeilen": zeilen, "modell": m.Name()})
-}
-
-func (s *Server) bewerteEine(w http.ResponseWriter, r *http.Request) {
-	id, ok := s.id(w, r)
-	if !ok {
-		return
-	}
-	q, aid, ok := quelle(w, r)
-	if !ok {
-		return
-	}
-	c, abbruch := context.WithTimeout(r.Context(), 3*time.Minute)
-	defer abbruch()
-	text, err := s.Lauf.BewerteEine(c, id, q, aid)
-	if err != nil {
-		if errors.Is(err, speicher.ErrNichtGefunden) {
-			dbFehler(w, err)
-			return
-		}
-		fehler(w, http.StatusBadGateway, err)
-		return
-	}
-	schreibe(w, map[string]string{"text": text})
+	return Einstellungen{Zeitsteuerung: b(EinstZeitsteuerung), Desktop: b(EinstDesktop), Ton: b(EinstTon)}
 }
 
 func (s *Server) einstellungen(w http.ResponseWriter, r *http.Request) {

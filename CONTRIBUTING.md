@@ -23,7 +23,7 @@ git config user.email <id>+<name>@users.noreply.github.com
 ## Tests
 
 - **No mocks.** No fake servers, no simulated responses, no replaced functions.
-- Tests call the real code with real input. Tests of the site connectors run against the real sites kleinanzeigen.de, marktplaats.nl and AutoScout24. Live tests of the language models run only with a key in the environment (`GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`; in GitHub Actions as repository secret).
+- Tests call the real code with real input. Tests of the site connectors run against the real sites kleinanzeigen.de, marktplaats.nl and AutoScout24.
 - Real data is allowed: responses fetched from the real sites and saved. Each saved response records its source and fetch date. Names and contact data are removed before saving.
 - A live test checks that the saved responses still match the current structure of the site. If the site differs, it fails and the data is fetched again.
 - Every test must be meaningful: it is run once against deliberately broken code and must fail. A test that can never fail is not accepted.

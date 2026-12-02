@@ -28,13 +28,7 @@ jobs:
       - run: go vet ./...
       - if: runner.os == 'Linux'
         run: sh scripts/datenschutz.sh --alle
-      # Live-Tests der Sprachmodelle nur unter Linux und nur mit gesetztem Secret
-      # Language model live tests only on Linux and only with the secret set
       - run: go test -count=1 ./...
-        env:
-          GEMINI_API_KEY: ${{ runner.os == 'Linux' && secrets.GEMINI_API_KEY || '' }}
-          ANTHROPIC_API_KEY: ${{ runner.os == 'Linux' && secrets.ANTHROPIC_API_KEY || '' }}
-          OPENAI_API_KEY: ${{ runner.os == 'Linux' && secrets.OPENAI_API_KEY || '' }}
 
   ui:
     runs-on: ubuntu-latest

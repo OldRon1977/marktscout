@@ -66,8 +66,7 @@ type Auftrag struct {
 	AutoScout24     bool                 `json:"autoscout24"`     // Suche um die Heimat, Umkreis = MaxEntfernungKm
 	Fahrzeug        fahrzeug.Filter      `json:"fahrzeug"`
 	Motor           fahrzeug.MotorRegeln `json:"motor"`
-	Beschreibung    string               `json:"beschreibung"` // Suchbeschreibung in eigenen Worten (für die KI-Bewertung)
-	KIBewertung     bool                 `json:"kiBewertung"`  // neue sichtbare Anzeigen nach dem Lauf vom Sprachmodell bewerten
+	Beschreibung    string               `json:"beschreibung"` // Suchbeschreibung in eigenen Worten (Notiz)
 	LetzterLauf     *time.Time           `json:"letzterLauf"`
 	LetzterFehler   string               `json:"letzterFehler"`
 }

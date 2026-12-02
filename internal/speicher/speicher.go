@@ -73,17 +73,6 @@ var ergaenzungen = []struct{ tabelle, spalte, def string }{
 	{"anzeigen", "fahrzeug", "TEXT NOT NULL DEFAULT ''"},
 }
 
-const schemaBewertung = `
-CREATE TABLE IF NOT EXISTS bewertungen (
-	auftrag_id INTEGER NOT NULL REFERENCES auftraege(id) ON DELETE CASCADE,
-	quelle TEXT NOT NULL,
-	anzeige_id TEXT NOT NULL,
-	text TEXT NOT NULL,
-	zeit INTEGER NOT NULL,
-	PRIMARY KEY (auftrag_id, quelle, anzeige_id)
-);
-`
-
 // SicherungsEndung: Vor der ersten Ergänzung wird die Datei als pfad+SicherungsEndung kopiert.
 const SicherungsEndung = ".vor-0.2.sicherung"
 
@@ -94,7 +83,7 @@ func Oeffne(pfad string) (*DB, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(schema + schemaBewertung); err != nil {
+	if _, err := db.Exec(schema); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("schema: %w", err)
 	}
@@ -471,39 +460,4 @@ func (d *DB) SetzeEinstellung(schluessel, wert string) error {
 	_, err := d.db.Exec(`INSERT INTO einstellungen (schluessel, wert) VALUES (?, ?)
 ON CONFLICT (schluessel) DO UPDATE SET wert = excluded.wert`, schluessel, wert)
 	return err
-}
-
-// --- Bewertungen durch das Sprachmodell ---
-
-// Bewertung eines Treffers.
-type Bewertung struct {
-	Text string    `json:"text"`
-	Zeit time.Time `json:"zeit"`
-}
-
-// SpeichereBewertung legt die Bewertung einer Anzeige für einen Auftrag ab.
-func (d *DB) SpeichereBewertung(auftragID int64, q anzeige.Quelle, id, text string, zeit time.Time) error {
-	_, err := d.db.Exec(`INSERT INTO bewertungen (auftrag_id, quelle, anzeige_id, text, zeit) VALUES (?,?,?,?,?)
-ON CONFLICT (auftrag_id, quelle, anzeige_id) DO UPDATE SET text = excluded.text, zeit = excluded.zeit`,
-		auftragID, q, id, text, unix(zeit))
-	return err
-}
-
-// Bewertungen liefert alle Bewertungen eines Auftrags, Schlüssel „quelle/id“.
-func (d *DB) Bewertungen(auftragID int64) (map[string]Bewertung, error) {
-	rows, err := d.db.Query(`SELECT quelle, anzeige_id, text, zeit FROM bewertungen WHERE auftrag_id = ?`, auftragID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	aus := map[string]Bewertung{}
-	for rows.Next() {
-		var q, id, text string
-		var zeit int64
-		if err := rows.Scan(&q, &id, &text, &zeit); err != nil {
-			return nil, err
-		}
-		aus[q+"/"+id] = Bewertung{Text: text, Zeit: time.Unix(zeit, 0)}
-	}
-	return aus, rows.Err()
 }

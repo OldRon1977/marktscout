@@ -24,7 +24,6 @@ English: [../en/REQUIREMENTS.md](../en/REQUIREMENTS.md)
 - Automatisch über GitHub Actions bei jedem Push und einmal täglich: Go-Tests unter Linux und Windows, Oberflächentests unter Linux.
 - Oberflächentests mit Playwright im echten Browser gegen das laufende Programm.
 - Live-Tests laufen auch auf den GitHub-Servern; alle Seiten antworten dort.
-- Live-Tests der Sprachmodelle laufen nur, wenn ein Schlüssel als Umgebungsvariable gesetzt ist (in GitHub Actions als Repository-Secret).
 
 ## Quellen
 
@@ -76,15 +75,6 @@ English: [../en/REQUIREMENTS.md](../en/REQUIREMENTS.md)
 - Eingefügte Vorlage: Inhalt eines Codeblocks zählt, Text darum wird ignoriert. Fehler werden mit Zeilennummer gemeldet.
 - Deutsche Orte als Postleitzahl oder genauer Ortsname; nicht eindeutige Namen sind ein Fehler.
 - Ein bestehender Auftrag kann als Vorlage ausgegeben, geändert und ersetzt werden.
-
-## Sprachmodell (optional)
-
-- Anbieter wählbar: Google Gemini, Anthropic Claude, OpenAI.
-- Schlüssel in den Einstellungen (Datendatei) oder als Umgebungsvariable (`GEMINI_API_KEY`/`GOOGLE_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`). Der Schlüssel wird nie angezeigt und nie protokolliert. Ein Anbieterwechsel verwirft den gespeicherten Schlüssel.
-- Modell frei wählbar, Liste vom Anbieter abrufbar. Ohne Angabe: Anthropic `claude-opus-5-5`, Google das neueste „gemini-X-flash“, OpenAI das neueste „gpt-X-mini“.
-- Vorlage ausfüllen: aus einer Suchbeschreibung; meldet die Prüfung Fehler, bekommt das Modell sie einmal zur Korrektur.
-- Anzeige bewerten: Motor (mit Motorcode, falls bestimmbar), Zuverlässigkeit, Risiken, Wartung, Preis, Fazit; Grundlage ist die Suchbeschreibung des Auftrags. Einzeln per Knopf oder nach jedem Lauf für neue sichtbare Anzeigen (höchstens 20 je Lauf). Telefonnummern und E-Mail-Adressen werden vor dem Senden aus dem Text entfernt.
-- Ohne Schlüssel arbeitet das Programm vollständig ohne Sprachmodell.
 
 ## Textprüfung
 
