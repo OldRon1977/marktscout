@@ -1,7 +1,9 @@
 package speicher
 
 import (
+	"database/sql"
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -195,5 +197,118 @@ func TestAuftragPruefe(t *testing.T) {
 		if err := b.Pruefe(); err == nil {
 			t.Errorf("%s: angenommen", name)
 		}
+	}
+}
+
+// Eine Datei im Aufbau von Version 0.1.0 (nur `schema`, ohne Ergänzungen) wird beim
+// Öffnen ergänzt; vorher entsteht eine Sicherungskopie im alten Aufbau.
+func TestErgaenzungMitSicherung(t *testing.T) {
+	pfad := filepath.Join(t.TempDir(), "alt.db")
+	roh, err := sql.Open("sqlite", "file:"+pfad)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := roh.Exec(schema); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := roh.Exec(`INSERT INTO auftraege (daten) VALUES ('{"name":"alt","suchbegriff":"rtx"}')`); err != nil {
+		t.Fatal(err)
+	}
+	roh.Close()
+
+	db, err := Oeffne(pfad)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Schliesse()
+	if da, err := hatSpalte(db.db, "anzeigen", "fahrzeug"); err != nil || !da {
+		t.Fatalf("Spalte fahrzeug fehlt: %v", err)
+	}
+	a, err := db.Auftrag(1)
+	if err != nil || a.Name != "alt" {
+		t.Fatalf("alter Auftrag: %+v, %v", a, err)
+	}
+	sich, err := sql.Open("sqlite", "file:"+pfad+SicherungsEndung)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sich.Close()
+	if da, err := hatSpalte(sich, "anzeigen", "fahrzeug"); err != nil || da {
+		t.Errorf("Sicherung nicht im alten Aufbau: Spalte vorhanden=%v, %v", da, err)
+	}
+	var n int
+	if err := sich.QueryRow(`SELECT count(*) FROM auftraege`).Scan(&n); err != nil || n != 1 {
+		t.Errorf("Sicherung: %d Aufträge, %v", n, err)
+	}
+
+	// Neue, leere Datei: keine Sicherung
+	neu := filepath.Join(t.TempDir(), "neu.db")
+	db2, err := Oeffne(neu)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db2.Schliesse()
+	if _, err := os.Stat(neu + SicherungsEndung); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("Sicherung einer neuen Datei angelegt: %v", err)
+	}
+}
+
+func TestFahrzeugdatenZusammenfuehren(t *testing.T) {
+	db, _ := oeffne(t)
+	a := beispielAuftrag()
+	if err := db.SpeichereAuftrag(&a); err != nil {
+		t.Fatal(err)
+	}
+	an := beispielAnzeige("42", 5)
+	// Suche: nur Kilometerstand und Erstzulassung (Trefferkarte kleinanzeigen.de)
+	an.Fahrzeug = &anzeige.Fahrzeug{KmStand: 124115, ErstzulassungJahr: 2013, ErstzulassungMonat: 3}
+	jetzt := time.Now()
+	if _, err := db.MerkeTreffer(a.ID, an, "Köln", jetzt); err != nil {
+		t.Fatal(err)
+	}
+	// Detailseite: weitere Angaben
+	d := an
+	d.Beschreibung = "Zahnriemen neu"
+	d.Fahrzeug = &anzeige.Fahrzeug{Marke: "Ford", Kraftstoff: "benzin", LeistungPS: 125, Merkmale: []string{"Scheckheftgepflegt"}}
+	if err := db.SpeichereDetail(an.Quelle, an.ID, d, jetzt); err != nil {
+		t.Fatal(err)
+	}
+	// Erneute Suche ohne Fahrzeugdaten darf nichts löschen
+	an.Fahrzeug = nil
+	if _, err := db.MerkeTreffer(a.ID, an, "Köln", jetzt); err != nil {
+		t.Fatal(err)
+	}
+	tr, err := db.Treffer(a.ID, TrefferFilter{})
+	if err != nil || len(tr) != 1 {
+		t.Fatalf("%d Treffer, %v", len(tr), err)
+	}
+	fz := tr[0].Fahrzeug
+	if fz == nil || fz.KmStand != 124115 || fz.ErstzulassungJahr != 2013 || fz.Marke != "Ford" || fz.LeistungPS != 125 ||
+		len(fz.Merkmale) != 1 {
+		t.Errorf("Fahrzeugdaten %+v", fz)
+	}
+}
+
+func TestBewertungen(t *testing.T) {
+	db, _ := oeffne(t)
+	a := beispielAuftrag()
+	if err := db.SpeichereAuftrag(&a); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SpeichereBewertung(a.ID, anzeige.AutoScout24, "x1", "erste", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SpeichereBewertung(a.ID, anzeige.AutoScout24, "x1", "zweite", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	bw, err := db.Bewertungen(a.ID)
+	if err != nil || len(bw) != 1 || bw["autoscout24/x1"].Text != "zweite" {
+		t.Errorf("Bewertungen %v, %v", bw, err)
+	}
+	if err := db.LoescheAuftrag(a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if bw, _ := db.Bewertungen(a.ID); len(bw) != 0 {
+		t.Errorf("Bewertungen nach Löschen des Auftrags: %v", bw)
 	}
 }

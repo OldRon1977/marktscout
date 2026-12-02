@@ -1,4 +1,4 @@
-// Marktscout: Anzeigensuche für kleinanzeigen.de und marktplaats.nl.
+// Marktscout: Anzeigensuche für kleinanzeigen.de, marktplaats.nl und AutoScout24.
 package main
 
 import (
@@ -19,6 +19,7 @@ import (
 
 	"fyne.io/systray"
 	"github.com/OldRon1977/marktscout/internal/abruf"
+	"github.com/OldRon1977/marktscout/internal/autoscout24"
 	"github.com/OldRon1977/marktscout/internal/kleinanzeigen"
 	"github.com/OldRon1977/marktscout/internal/marktplaats"
 	"github.com/OldRon1977/marktscout/internal/protokoll"
@@ -122,15 +123,17 @@ func starte(datenVerz string, port int, browser, tray bool) error {
 
 	srv := &web.Server{
 		DB: db,
-		Lauf: &suchlauf.Lauf{DB: db, KA: kleinanzeigen.Neu(client), MP: marktplaats.Neu(client),
+		Lauf: &suchlauf.Lauf{DB: db, KA: kleinanzeigen.Neu(client), MP: marktplaats.Neu(client), AS: autoscout24.Neu(client),
 			Bewerter: textpruefung.Regelwerk{}, Log: log},
 		Orte:    kleinanzeigen.Neu(ortClient),
+		Ortung:  autoscout24.Neu(ortClient),
 		Log:     log,
 		Datei:   datei,
 		Version: version,
 		Melder:  web.StandardMelder(),
 		Beenden: beende,
 	}
+	srv.Lauf.KI = srv.KIModell
 	if _, _, err := srv.Starte(ctx, adresse); err != nil {
 		if laeuftSchon(url) {
 			if browser {

@@ -10,11 +10,13 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/OldRon1977/marktscout/internal/abruf"
 	"github.com/OldRon1977/marktscout/internal/anzeige"
+	"github.com/OldRon1977/marktscout/internal/fahrzeug"
 	"github.com/PuerkitoBio/goquery"
 )
 
@@ -50,6 +52,33 @@ type Suche struct {
 	PreisMinCent int64 // 0 = ohne Untergrenze
 	PreisMaxCent int64 // 0 = ohne Obergrenze
 	MaxSeiten    int   // 0 = alle erlaubten Seiten
+	Auto         bool  // Kategorie Auto's; Suchbegriff darf leer sein
+	Filter       fahrzeug.Filter
+}
+
+// KategorieAutos ist die Kategorie „Auto's“.
+const KategorieAutos = "91"
+
+// Kennzahlen der Filterwerte. Mehrere Werte derselben Gruppe wirken nur über die
+// Kennzahl als Oder-Verknüpfung (attributesById[]), nicht über attributesByKey[].
+var (
+	mpKraftstoff = map[string][]string{"benzin": {"473"}, "diesel": {"474"}, "elektro": {"11756"}, "hybrid": {"13838", "13839"},
+		"lpg": {"475"}, "cng": {"13840"}, "sonstige": {"476", "13841"}}
+	mpGetriebe = map[string][]string{"automatik": {"534"}, "schaltung": {"535"}}
+	mpAufbau   = map[string][]string{"cabrio": {"485"}, "coupe": {"486"}, "fliessheck": {"481"}, "kleinwagen": {"481"}, "van": {"482"},
+		"limousine": {"483"}, "kombi": {"484"}, "suv": {"488"}, "sonstige": {"487"}}
+)
+
+func kennzahlen(werte []string, tabelle map[string][]string) []string {
+	var aus []string
+	for _, w := range werte {
+		for _, k := range tabelle[w] {
+			if !slices.Contains(aus, k) {
+				aus = append(aus, k)
+			}
+		}
+	}
+	return aus
 }
 
 // Ergebnis einer Suche.
@@ -73,7 +102,11 @@ type listing struct {
 		PriceCents int64  `json:"priceCents"`
 		PriceType  string `json:"priceType"`
 	} `json:"priceInfo"`
-	Location struct {
+	Attributes         []attribut `json:"attributes"`
+	ExtendedAttributes []attribut `json:"extendedAttributes"`
+	NapAvailable       bool       `json:"napAvailable"`
+	Verticals          []string   `json:"verticals"`
+	Location           struct {
 		CityName       string  `json:"cityName"`
 		CountryName    string  `json:"countryName"`
 		DistanceMeters int     `json:"distanceMeters"`
@@ -87,6 +120,11 @@ type listing struct {
 	Pictures        []struct {
 		MediumURL string `json:"mediumUrl"`
 	} `json:"pictures"`
+}
+
+type attribut struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
 }
 
 // NormalisierePostleitzahl entfernt Leerzeichen und prüft das Format.
@@ -106,6 +144,31 @@ func SuchURL(s Suche, offset int) string {
 	q.Set("distanceMeters", strconv.Itoa(s.RadiusKm*1000))
 	q.Set("limit", strconv.Itoa(seitenGroesse))
 	q.Set("offset", strconv.Itoa(offset))
+	if s.Auto {
+		q.Set("l1CategoryId", KategorieAutos)
+		f := s.Filter
+		var ids []string
+		ids = append(ids, kennzahlen(f.Kraftstoff, mpKraftstoff)...)
+		if f.Getriebe != "" {
+			ids = append(ids, kennzahlen([]string{f.Getriebe}, mpGetriebe)...)
+		}
+		ids = append(ids, kennzahlen(f.Aufbau, mpAufbau)...)
+		for _, id := range ids {
+			q.Add("attributesById[]", id)
+		}
+		grenze := func(v int) string {
+			if v <= 0 {
+				return "null"
+			}
+			return strconv.Itoa(v)
+		}
+		if f.EZVon > 0 || f.EZBis > 0 {
+			q.Add("attributeRanges[]", "constructionYear:"+grenze(f.EZVon)+":"+grenze(f.EZBis))
+		}
+		if f.KmMax > 0 {
+			q.Add("attributeRanges[]", "mileage:null:"+grenze(f.KmMax))
+		}
+	}
 	if s.PreisMinCent > 0 || s.PreisMaxCent > 0 {
 		grenze := func(v int64) string {
 			if v <= 0 {
@@ -113,7 +176,7 @@ func SuchURL(s Suche, offset int) string {
 			}
 			return strconv.FormatInt(v, 10)
 		}
-		q.Set("attributeRanges[]", "PriceCents:"+grenze(s.PreisMinCent)+":"+grenze(s.PreisMaxCent))
+		q.Add("attributeRanges[]", "PriceCents:"+grenze(s.PreisMinCent)+":"+grenze(s.PreisMaxCent))
 	}
 	return Basis + "/lrp/api/search?" + q.Encode()
 }
@@ -250,7 +313,58 @@ func wandle(l listing) anzeige.Anzeige {
 	if len(l.Pictures) > 0 {
 		a.BildURL = l.Pictures[0].MediumURL
 	}
+	a.Fahrzeug = fahrzeugDaten(l)
 	return a
+}
+
+// fahrzeugDaten liest die Fahrzeugangaben einer Anzeige der Kategorie Auto's.
+func fahrzeugDaten(l listing) *anzeige.Fahrzeug {
+	var fz anzeige.Fahrzeug
+	gefunden := false
+	for _, at := range append(append([]attribut{}, l.Attributes...), l.ExtendedAttributes...) {
+		v := at.Value
+		switch at.Key {
+		case "constructionYear":
+			fz.ErstzulassungJahr = fahrzeug.Zahl(v)
+		case "mileage":
+			fz.KmStand = fahrzeug.Zahl(v)
+		case "fuel":
+			fz.Kraftstoff = fahrzeug.Kraftstoff(v)
+		case "transmission":
+			fz.Getriebe = fahrzeug.GetriebeArt(v)
+		case "body":
+			fz.Aufbau = fahrzeug.AufbauArt(v)
+		case "model":
+			fz.Modell = v
+		case "engineDisplacement":
+			fz.HubraumCcm = fahrzeug.Zahl(v)
+		case "engineHorsepower":
+			fz.LeistungPS = fahrzeug.Zahl(v)
+		case "emptyWeightCars":
+			fz.LeergewichtKg = fahrzeug.Zahl(v)
+		case "serviceHistory":
+			fz.Merkmale = append(fz.Merkmale, "Onderhoud: "+v)
+		case "APK":
+			fz.Merkmale = append(fz.Merkmale, "APK: "+v)
+		default:
+			continue
+		}
+		gefunden = true
+	}
+	if !gefunden {
+		return nil
+	}
+	fz.NAP = l.NapAvailable
+	// Marke: zweiter Eintrag in verticals („cars“, „hyundai“, …) oder Pfadteil der Detailseite.
+	if len(l.Verticals) > 1 && l.Verticals[0] == "cars" {
+		fz.Marke = l.Verticals[1]
+	} else if teile := strings.Split(l.VipURL, "/"); len(teile) > 3 && teile[2] == "auto-s" {
+		fz.Marke = teile[3]
+	}
+	if fz.Marke != "" {
+		fz.Marke = strings.ToUpper(fz.Marke[:1]) + fz.Marke[1:]
+	}
+	return &fz
 }
 
 var configMuster = regexp.MustCompile(`(?s)window\.__CONFIG__\s*=\s*(\{.*?\});\s*</script>`)

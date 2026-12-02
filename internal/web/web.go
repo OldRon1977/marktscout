@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -18,13 +19,16 @@ import (
 
 	"github.com/OldRon1977/marktscout/internal/anzeige"
 	"github.com/OldRon1977/marktscout/internal/auftrag"
+	"github.com/OldRon1977/marktscout/internal/autoscout24"
 	"github.com/OldRon1977/marktscout/internal/kleinanzeigen"
 	"github.com/OldRon1977/marktscout/internal/melden"
 	"github.com/OldRon1977/marktscout/internal/protokoll"
 	"github.com/OldRon1977/marktscout/internal/speicher"
+	"github.com/OldRon1977/marktscout/internal/sprachmodell"
 	"github.com/OldRon1977/marktscout/internal/suchlauf"
 	"github.com/OldRon1977/marktscout/internal/symbol"
 	"github.com/OldRon1977/marktscout/internal/textpruefung"
+	"github.com/OldRon1977/marktscout/internal/vorlage"
 )
 
 //go:embed ui
@@ -39,6 +43,9 @@ const (
 	EinstZeitsteuerung = "zeitsteuerung"
 	EinstDesktop       = "desktop"
 	EinstTon           = "ton"
+	EinstKIAnbieter    = "ki_anbieter"
+	EinstKIModell      = "ki_modell"
+	EinstKISchluessel  = "ki_schluessel" // nie ausgeben oder protokollieren
 )
 
 // Melder gibt Benachrichtigungen aus. Desktop und Ton sind austauschbar, damit der
@@ -56,6 +63,7 @@ type Server struct {
 	DB      *speicher.DB
 	Lauf    *suchlauf.Lauf
 	Orte    *kleinanzeigen.Anbindung // eigene Anbindung mit kurzer Drosselung für Vorschläge
+	Ortung  *autoscout24.Anbindung   // Koordinaten des Heimatorts
 	Log     *slog.Logger
 	Datei   *protokoll.Datei
 	Version string
@@ -145,7 +153,18 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /api/auftraege/{id}/ergebnisse", s.ergebnisse)
 	m.HandleFunc("DELETE /api/auftraege/{id}/treffer/{quelle}/{aid}", s.verwerfe)
 	m.HandleFunc("POST /api/auftraege/{id}/treffer/{quelle}/{aid}/pruefen", s.pruefeEine)
+	m.HandleFunc("POST /api/auftraege/{id}/treffer/{quelle}/{aid}/bewerten", s.bewerteEine)
+	m.HandleFunc("PUT /api/ki", s.setzeKI)
+	m.HandleFunc("GET /api/ki/modelle", s.kiModelle)
+	m.HandleFunc("POST /api/ki/test", s.kiTest)
+	m.HandleFunc("POST /api/ki/vorlage", s.kiVorlage)
 	m.HandleFunc("GET /api/orte", s.orte)
+	m.HandleFunc("GET /api/heimat", s.heimat)
+	m.HandleFunc("GET /api/vorlage", func(w http.ResponseWriter, r *http.Request) {
+		schreibe(w, map[string]string{"leer": vorlage.Leer(), "anleitung": vorlage.Anleitung()})
+	})
+	m.HandleFunc("POST /api/vorlage", s.vorlageEinlesen)
+	m.HandleFunc("GET /api/auftraege/{id}/vorlage", s.auftragAlsVorlage)
 	m.HandleFunc("GET /api/standardliste", func(w http.ResponseWriter, r *http.Request) { schreibe(w, textpruefung.Standard) })
 	m.HandleFunc("GET /api/einstellungen", s.einstellungen)
 	m.HandleFunc("PUT /api/einstellungen", s.setzeEinstellungen)
@@ -338,12 +357,48 @@ func (s *Server) ergebnisse(w http.ResponseWriter, r *http.Request) {
 		dbFehler(w, err)
 		return
 	}
-	schreibe(w, suchlauf.Ergebnisse(a, tr, s.Lauf.Bewerter, r.URL.Query().Get("ausgeblendete") == "1"))
+	l := suchlauf.Ergebnisse(a, tr, s.Lauf.Bewerter, r.URL.Query().Get("ausgeblendete") == "1")
+	bw, err := s.DB.Bewertungen(id)
+	if err != nil {
+		dbFehler(w, err)
+		return
+	}
+	for gi := range l.Gruppen {
+		for ei := range l.Gruppen[gi].Eintraege {
+			e := &l.Gruppen[gi].Eintraege[ei]
+			if b, ok := bw[string(e.Quelle)+"/"+e.ID]; ok {
+				e.Bewertung = &b
+			}
+		}
+	}
+	schreibe(w, l)
+}
+
+// heimat ermittelt die Koordinaten einer Postleitzahl (?land=DE|NL&plz=…).
+func (s *Server) heimat(w http.ResponseWriter, r *http.Request) {
+	if s.Ortung == nil {
+		fehler(w, http.StatusNotImplemented, errors.New("Ortung nicht verfügbar"))
+		return
+	}
+	land := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("land")))
+	plz := r.URL.Query().Get("plz")
+	c, abbruch := context.WithTimeout(r.Context(), 30*time.Second)
+	defer abbruch()
+	o, err := s.Ortung.Ortung(c, land, plz)
+	if err != nil {
+		if errors.Is(err, autoscout24.ErrOrt) {
+			fehler(w, http.StatusUnprocessableEntity, err)
+			return
+		}
+		fehler(w, http.StatusBadGateway, err)
+		return
+	}
+	schreibe(w, auftrag.Heimat{Land: land, PLZ: strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(plz), " ", "")), Name: o.Name, Lat: o.Lat, Lon: o.Lon})
 }
 
 func quelle(w http.ResponseWriter, r *http.Request) (anzeige.Quelle, string, bool) {
 	q := anzeige.Quelle(r.PathValue("quelle"))
-	if q != anzeige.Kleinanzeigen && q != anzeige.Marktplaats {
+	if !q.Gueltig() {
 		fehler(w, http.StatusBadRequest, errors.New("unbekannte Quelle"))
 		return "", "", false
 	}
@@ -410,16 +465,162 @@ func (s *Server) orte(w http.ResponseWriter, r *http.Request) {
 
 // --- Einstellungen und Log ---
 
-// Einstellungen der Oberfläche.
+// Einstellungen der Oberfläche. Der KI-Schlüssel selbst wird nie ausgegeben.
 type Einstellungen struct {
 	Zeitsteuerung bool `json:"zeitsteuerung"`
 	Desktop       bool `json:"desktop"`
 	Ton           bool `json:"ton"`
+
+	KIAnbieter string `json:"kiAnbieter"`
+	KIModell   string `json:"kiModell"`
+	KIQuelle   string `json:"kiQuelle"` // "einstellung", Name der Umgebungsvariable oder ""
+	KIBereit   bool   `json:"kiBereit"`
 }
 
 func (s *Server) leseEinstellungen() Einstellungen {
 	b := func(k string) bool { v, _ := s.DB.Einstellung(k, "1"); return v == "1" }
-	return Einstellungen{Zeitsteuerung: b(EinstZeitsteuerung), Desktop: b(EinstDesktop), Ton: b(EinstTon)}
+	e := Einstellungen{Zeitsteuerung: b(EinstZeitsteuerung), Desktop: b(EinstDesktop), Ton: b(EinstTon)}
+	k := s.kiEinstellung()
+	e.KIAnbieter, e.KIModell = string(k.Anbieter), k.Modell
+	if gespeichert, _ := s.DB.Einstellung(EinstKISchluessel, ""); gespeichert != "" {
+		e.KIQuelle = "einstellung"
+	} else if _, v := sprachmodell.SchluesselAusUmgebung(k.Anbieter); v != "" {
+		e.KIQuelle = v
+	}
+	e.KIBereit = k.Schluessel != ""
+	return e
+}
+
+// kiEinstellung liest Anbieter, Modell und Schlüssel (Einstellung, sonst Umgebung).
+func (s *Server) kiEinstellung() sprachmodell.Einstellung {
+	anb, _ := s.DB.Einstellung(EinstKIAnbieter, string(sprachmodell.Google))
+	mod, _ := s.DB.Einstellung(EinstKIModell, "")
+	sch, _ := s.DB.Einstellung(EinstKISchluessel, "")
+	e := sprachmodell.Einstellung{Anbieter: sprachmodell.Anbieter(anb), Modell: mod, Schluessel: sch}
+	if e.Schluessel == "" {
+		e.Schluessel, _ = sprachmodell.SchluesselAusUmgebung(e.Anbieter)
+	}
+	return e
+}
+
+// KIModell liefert das eingestellte Sprachmodell (für den Suchlauf).
+func (s *Server) KIModell(ctx context.Context) (sprachmodell.Modell, error) {
+	return sprachmodell.Neu(ctx, s.kiEinstellung())
+}
+
+// KIAnfrage ändert die KI-Einstellungen. Ein leerer Schlüssel lässt den gespeicherten
+// unverändert; SchluesselLoeschen entfernt ihn.
+type KIAnfrage struct {
+	Anbieter           string `json:"anbieter"`
+	Modell             string `json:"modell"`
+	Schluessel         string `json:"schluessel"`
+	SchluesselLoeschen bool   `json:"schluesselLoeschen"`
+}
+
+func (s *Server) setzeKI(w http.ResponseWriter, r *http.Request) {
+	var k KIAnfrage
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&k); err != nil {
+		fehler(w, http.StatusBadRequest, err)
+		return
+	}
+	if !sprachmodell.Anbieter(k.Anbieter).Gueltig() {
+		fehler(w, http.StatusUnprocessableEntity, errors.New("Anbieter: anthropic, openai oder google"))
+		return
+	}
+	alt, _ := s.DB.Einstellung(EinstKIAnbieter, string(sprachmodell.Google))
+	werte := map[string]string{EinstKIAnbieter: k.Anbieter, EinstKIModell: strings.TrimSpace(k.Modell)}
+	if sch := strings.TrimSpace(k.Schluessel); sch != "" {
+		werte[EinstKISchluessel] = sch
+	} else if k.SchluesselLoeschen || alt != k.Anbieter {
+		// Ein Schlüssel gilt nur für seinen Anbieter.
+		werte[EinstKISchluessel] = ""
+	}
+	for kk, v := range werte {
+		if err := s.DB.SetzeEinstellung(kk, v); err != nil {
+			dbFehler(w, err)
+			return
+		}
+	}
+	s.Log.Info("ki-einstellung", "anbieter", k.Anbieter, "modell", k.Modell, "schluessel_neu", k.Schluessel != "")
+	schreibe(w, s.leseEinstellungen())
+}
+
+func (s *Server) kiModelle(w http.ResponseWriter, r *http.Request) {
+	c, abbruch := context.WithTimeout(r.Context(), 60*time.Second)
+	defer abbruch()
+	e := s.kiEinstellung()
+	liste, err := sprachmodell.Modelle(c, e)
+	if err != nil {
+		fehler(w, http.StatusBadGateway, err)
+		return
+	}
+	schreibe(w, map[string]any{"modelle": liste, "standard": sprachmodell.WaehleStandard(e.Anbieter, liste)})
+}
+
+func (s *Server) kiTest(w http.ResponseWriter, r *http.Request) {
+	c, abbruch := context.WithTimeout(r.Context(), 2*time.Minute)
+	defer abbruch()
+	m, err := s.KIModell(c)
+	if err != nil {
+		fehler(w, http.StatusBadGateway, err)
+		return
+	}
+	antwort, err := m.Frage(c, "Antworte nur mit dem Wort OK.", "Verbindungstest")
+	if err != nil {
+		fehler(w, http.StatusBadGateway, err)
+		return
+	}
+	schreibe(w, map[string]string{"modell": m.Name(), "antwort": antwort})
+}
+
+func (s *Server) kiVorlage(w http.ResponseWriter, r *http.Request) {
+	var anf struct {
+		Beschreibung string `json:"beschreibung"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&anf); err != nil {
+		fehler(w, http.StatusBadRequest, err)
+		return
+	}
+	c, abbruch := context.WithTimeout(r.Context(), 5*time.Minute)
+	defer abbruch()
+	m, err := s.KIModell(c)
+	if err != nil {
+		fehler(w, http.StatusBadGateway, err)
+		return
+	}
+	text, zeilen, err := sprachmodell.FuelleVorlage(c, m, anf.Beschreibung)
+	if err != nil {
+		fehler(w, http.StatusBadGateway, err)
+		return
+	}
+	if zeilen == nil {
+		zeilen = []vorlage.Fehler{}
+	}
+	s.Log.Info("ki-vorlage", "modell", m.Name(), "fehler", len(zeilen))
+	schreibe(w, map[string]any{"text": text, "zeilen": zeilen, "modell": m.Name()})
+}
+
+func (s *Server) bewerteEine(w http.ResponseWriter, r *http.Request) {
+	id, ok := s.id(w, r)
+	if !ok {
+		return
+	}
+	q, aid, ok := quelle(w, r)
+	if !ok {
+		return
+	}
+	c, abbruch := context.WithTimeout(r.Context(), 3*time.Minute)
+	defer abbruch()
+	text, err := s.Lauf.BewerteEine(c, id, q, aid)
+	if err != nil {
+		if errors.Is(err, speicher.ErrNichtGefunden) {
+			dbFehler(w, err)
+			return
+		}
+		fehler(w, http.StatusBadGateway, err)
+		return
+	}
+	schreibe(w, map[string]string{"text": text})
 }
 
 func (s *Server) einstellungen(w http.ResponseWriter, r *http.Request) {
@@ -656,4 +857,133 @@ func (s *Server) zeitsteuerung(ctx context.Context) {
 			s.PruefeZeitplan(jetzt)
 		}
 	}
+}
+
+// --- Vorlage ---
+
+func (s *Server) auftragAlsVorlage(w http.ResponseWriter, r *http.Request) {
+	id, ok := s.id(w, r)
+	if !ok {
+		return
+	}
+	a, err := s.DB.Auftrag(id)
+	if err != nil {
+		dbFehler(w, err)
+		return
+	}
+	schreibe(w, map[string]string{"text": vorlage.Schreibe(a)})
+}
+
+// VorlageAnfrage: Text der Vorlage; ID > 0 ersetzt diesen Auftrag, sonst entsteht ein neuer.
+type VorlageAnfrage struct {
+	Text string `json:"text"`
+	ID   int64  `json:"id"`
+}
+
+// VorlageFehler ist die Antwort bei Fehlern in der Vorlage.
+type VorlageFehler struct {
+	Fehler string           `json:"fehler"`
+	Zeilen []vorlage.Fehler `json:"zeilen"`
+}
+
+var plzDE = regexp.MustCompile(`^\d{5}$`)
+
+// waehleOrt wählt aus den Vorschlägen von kleinanzeigen.de den Ort zu einer Postleitzahl
+// oder einem genau passenden Namen. Die Ortssuche der Seite ist unscharf; ein nicht
+// eindeutiger Name ist ein Fehler.
+func waehleOrt(text string, orte []kleinanzeigen.Ort) (kleinanzeigen.Ort, error) {
+	for _, o := range orte {
+		if plzDE.MatchString(text) && strings.HasPrefix(o.Name, text+" ") {
+			return o, nil
+		}
+		if strings.EqualFold(o.Name, text) || strings.HasPrefix(strings.ToLower(o.Name), strings.ToLower(text)+" - ") {
+			return o, nil
+		}
+	}
+	var namen []string
+	for i, o := range orte {
+		if i == 5 {
+			break
+		}
+		namen = append(namen, o.Name)
+	}
+	if len(namen) == 0 {
+		return kleinanzeigen.Ort{}, fmt.Errorf("Ort „%s“ bei kleinanzeigen.de unbekannt; Postleitzahl angeben", text)
+	}
+	return kleinanzeigen.Ort{}, fmt.Errorf("Ort „%s“ nicht eindeutig (Vorschläge: %s); Postleitzahl angeben", text, strings.Join(namen, "; "))
+}
+
+// LoeseVorlage ermittelt Heimat und Orte einer gelesenen Vorlage.
+func (s *Server) LoeseVorlage(ctx context.Context, erg vorlage.Ergebnis) (auftrag.Auftrag, []vorlage.Fehler) {
+	a := erg.Auftrag
+	var fehlerListe []vorlage.Fehler
+	if erg.HeimatPLZ != "" {
+		if s.Ortung == nil {
+			fehlerListe = append(fehlerListe, vorlage.Fehler{Zeile: erg.HeimatZeile, Text: "Ortung nicht verfügbar"})
+		} else if o, err := s.Ortung.Ortung(ctx, erg.HeimatLand, erg.HeimatPLZ); err != nil {
+			fehlerListe = append(fehlerListe, vorlage.Fehler{Zeile: erg.HeimatZeile, Text: err.Error()})
+		} else {
+			a.Heimat = &auftrag.Heimat{Land: erg.HeimatLand, PLZ: strings.ToUpper(erg.HeimatPLZ), Name: o.Name, Lat: o.Lat, Lon: o.Lon}
+		}
+	}
+	for _, od := range erg.OrteDE {
+		orte, err := s.Orte.Orte(ctx, od.Text)
+		if err != nil {
+			fehlerListe = append(fehlerListe, vorlage.Fehler{Zeile: od.Zeile, Text: err.Error()})
+			continue
+		}
+		o, err := waehleOrt(od.Text, orte)
+		if err != nil {
+			fehlerListe = append(fehlerListe, vorlage.Fehler{Zeile: od.Zeile, Text: err.Error()})
+			continue
+		}
+		a.OrteDE = append(a.OrteDE, auftrag.OrtDE{ID: o.ID, Name: o.Name, RadiusKm: od.RadiusKm})
+	}
+	return a, fehlerListe
+}
+
+func (s *Server) vorlageEinlesen(w http.ResponseWriter, r *http.Request) {
+	var anf VorlageAnfrage
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&anf); err != nil {
+		fehler(w, http.StatusBadRequest, fmt.Errorf("Eingabe nicht lesbar: %w", err))
+		return
+	}
+	erg, zeilen := vorlage.Lies(anf.Text)
+	if len(zeilen) > 0 {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		json.NewEncoder(w).Encode(VorlageFehler{Fehler: "Vorlage enthält Fehler", Zeilen: zeilen})
+		return
+	}
+	c, abbruch := context.WithTimeout(r.Context(), 90*time.Second)
+	defer abbruch()
+	a, zeilen := s.LoeseVorlage(c, erg)
+	if len(zeilen) > 0 {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		json.NewEncoder(w).Encode(VorlageFehler{Fehler: "Orte nicht ermittelbar", Zeilen: zeilen})
+		return
+	}
+	if anf.ID > 0 {
+		if _, err := s.DB.Auftrag(anf.ID); err != nil {
+			dbFehler(w, err)
+			return
+		}
+		a.ID = anf.ID
+	}
+	if err := a.Pruefe(); err != nil {
+		fehler(w, http.StatusUnprocessableEntity, err)
+		return
+	}
+	if err := s.DB.SpeichereAuftrag(&a); err != nil {
+		dbFehler(w, err)
+		return
+	}
+	s.Log.Info("auftrag aus vorlage", "id", a.ID, "name", a.Name)
+	g, err := s.DB.Auftrag(a.ID)
+	if err != nil {
+		dbFehler(w, err)
+		return
+	}
+	schreibe(w, g)
 }

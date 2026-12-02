@@ -1,10 +1,10 @@
 # Site structure
 
-How kleinanzeigen.de and marktplaats.nl respond to plain HTTP requests. Basis for the site connectors.
+How kleinanzeigen.de, marktplaats.nl and AutoScout24 respond to plain HTTP requests. Basis for the site connectors.
 
 Deutsch: [../de/SEITEN.md](../de/SEITEN.md)
 
-Both sites serve their content to plain HTTP requests (Firefox user agent, no cookies, no login), also from GitHub Actions servers. A bundled browser is not needed.
+All three sites serve their content to plain HTTP requests (Firefox user agent, no cookies, no login), also from GitHub Actions servers. A bundled browser is not needed.
 
 ## kleinanzeigen.de
 
@@ -47,6 +47,25 @@ Result page structure (HTML):
 | Features | `span[data-dhl-promotion]`: "Direkt kaufen", "Versand möglich" |
 
 CSS classes are utility classes (Tailwind) and are unsuitable as anchors. `id` and `data-` attributes are stable.
+
+### Category cars
+
+`GET /s-autos/anzeige:angebote/[preis:{min}:{max}/][seite:{n}/]{keyword}/k0c216l{placeId}r{radiusKm}{filters}`
+
+Without keyword: `…/[seite:{n}/]c216l{placeId}r{radiusKm}{filters}` (without `k0`).
+
+| Filter (suffix `+autos.…`) | Values |
+|---|---|
+| `fuel_s:` | `benzin`, `diesel`, `hybrid`, `elektro`, `lpg`, `cng` |
+| `shift_s:` | `manuell`, `automatik` |
+| `ez_i:{from}%2C{to}` | first registration, one side may be empty |
+| `km_i:%2C{max}` | mileage |
+| `typ_s:` | `kleinwagen`, `kombi`, `limousine`, `suv`, `bus` (van), `cabrio`, `coupe`, `andere` |
+
+- Several values separated by `%2C` act as OR (`typ_s:kombi%2Csuv`).
+- Counter: "1 - 25 von 77 Gebrauchtwagen (Benziner) für „ford focus“ …" in `#srp-breadcrumb-summary`.
+- Result card: mileage "124.115 km" and "EZ 03/2013" each in its own `span`.
+- Detail page: `#viewad-details li` = name + `span.addetailslist--detail--value` (Marke, Modell, Kilometerstand, Erstzulassung "November 2014", Kraftstoffart, Leistung "125 PS", Getriebe "Manuell", Fahrzeugtyp, HU bis); equipment as `#viewad-configuration .checktag` (e.g. "Scheckheftgepflegt").
 
 ### Detail page
 
@@ -112,7 +131,20 @@ Price types:
 | `SEE_DESCRIPTION` | "Zie omschrijving" | no price |
 | `FREE` | "Gratis" | free |
 
-Wanted listings: there is no filter. They usually have "Gezocht", "Gevraagd" or "Zoek" in the title and mostly `SEE_DESCRIPTION`.
+Wanted listings: there is no filter.
+
+### Category Auto's
+
+Additional parameters: `l1CategoryId=91`, `attributesById[]={id}` (repeated), `attributeRanges[]=constructionYear:{from}:{to}`, `attributeRanges[]=mileage:null:{max}`.
+
+| Group | IDs |
+|---|---|
+| Fuel | Benzine 473, Diesel 474, Elektrisch 11756, Hybride Elektrisch/Benzine 13838, Hybride Elektrisch/Diesel 13839, LPG 475, CNG 13840, Overige 476, Waterstof 13841 |
+| Gearbox | Automaat 534, Handgeschakeld 535 |
+| Body | Cabriolet 485, Coupé 486, Hatchback 481, MPV 482, Sedan 483, Stationwagon 484, SUV of Terreinwagen 488, Overige 487 |
+
+- IDs of the same group act as OR, different groups as AND.
+- Per listing: `attributes[]`/`extendedAttributes[]` with `key`/`value`: `constructionYear`, `mileage`, `fuel`, `transmission`, `body`, `model`, `engineDisplacement` ("1596 cc"), `engineHorsepower` ("139 pk"), `emptyWeightCars`, `serviceHistory`; `napAvailable`; make in `verticals[1]` or in the path `/v/auto-s/{make}/…`. They usually have "Gezocht", "Gevraagd" or "Zoek" in the title and mostly `SEE_DESCRIPTION`.
 
 ### Detail page
 
@@ -131,3 +163,44 @@ Wanted listings: there is no filter. They usually have "Gezocht", "Gevraagd" or 
 | 301 | slug differs, target is the valid URL |
 
 The detail page needs category path and ID (`/v/{category}/{subcategory}/{itemId}-{slug}`). The slug may be wrong.
+
+## AutoScout24
+
+All data is in the embedded JSON `<script id="__NEXT_DATA__">` under `props.pageProps`.
+
+### Postcode lookup
+
+`GET https://www.autoscout24.nl/lst?atype=C&zipr=10&zip={postcode}` (Dutch postcode) or `https://www.autoscout24.de/lst?…` (German postcode) → `pageQuery.lat`, `pageQuery.lon`, `pageQuery.zip` (place name).
+
+### Search
+
+`GET https://www.autoscout24.de/lst[/{make}[/{model}]]?atype=C&cy=D,NL&lat={lat}&lon={lon}&zipr={km}&sort=age&desc=1&ustate=N,U&…`
+
+| Parameter | Values |
+|---|---|
+| `pricefrom`, `priceto` | euro |
+| `fuel` | B petrol, D diesel, 2 electric/petrol, 3 electric/diesel, E electric, L LPG, C CNG |
+| `gear` | M manual, A automatic |
+| `body` | 1 small car, 2 convertible, 3 coupé, 4 SUV/off-road, 5 estate, 6 saloon, 7 van/minibus |
+| `fregfrom`, `fregto` | first registration (year) |
+| `kmto` | mileage |
+| `page` | page from 2 |
+
+- Several values separated by commas act as OR (`body=4,5`).
+- 20 results per page, at most 200 pages; `numberOfResults`, `numberOfPages`, `listings[]`.
+- Per listing: `id`, `url` (path `/angebote/…`), `images[]`, `price.priceRaw`, `vehicle` (`make`, `model`, `modelVersionInput`, `motorTypeName`, `fuel`, `transmission`, `mileageInKm`, `engineDisplacementInCCM`, `subtitle`), `location` (`countryCode`, `zip`, `city`, `distanceToSearchLocationInKm`), `tracking.firstRegistration` ("06-2011"), `vehicleDetails[]` (`ariaLabel` "Leistung": "74 kW (101 PS)"). No coordinates.
+- Unknown make/model in the path: response without `__NEXT_DATA__`.
+
+### Detail page
+
+`GET https://www.autoscout24.de/angebote/{slug}-{id}` → `pageProps.listingDetails`: `id`, `description` (HTML), `status` ("Active"), `location` (`latitude`, `longitude`), `vehicle` (`mileageInKmRaw`, `firstRegistrationDate` "02/2015", `bodyType`, `transmissionType`, `fuelCategory.formatted`, `rawPowerInHp`, `rawDisplacementInCCM`, `weight` "1.765 kg", `lastBeltServiceDate`, `lastTechnicalServiceDate`, `hasFullServiceHistory`, `nextVehicleSafetyInspection`), `createdTimestampWithOffset`.
+
+### Status
+
+| Response to the detail URL | Meaning |
+|---|---|
+| 200 with `status` "Active" | active |
+| redirect to `/lst…` (301) | deleted or never existed |
+| 404, 410 | deleted |
+
+A URL with only the ID (`/angebote/{id}`) redirects with 308 to the full URL.

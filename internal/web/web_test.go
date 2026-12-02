@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"path/filepath"
@@ -13,12 +14,14 @@ import (
 
 	"github.com/OldRon1977/marktscout/internal/abruf"
 	"github.com/OldRon1977/marktscout/internal/auftrag"
+	"github.com/OldRon1977/marktscout/internal/autoscout24"
 	"github.com/OldRon1977/marktscout/internal/kleinanzeigen"
 	"github.com/OldRon1977/marktscout/internal/marktplaats"
 	"github.com/OldRon1977/marktscout/internal/protokoll"
 	"github.com/OldRon1977/marktscout/internal/speicher"
 	"github.com/OldRon1977/marktscout/internal/suchlauf"
 	"github.com/OldRon1977/marktscout/internal/textpruefung"
+	"github.com/OldRon1977/marktscout/internal/vorlage"
 )
 
 // Tests gegen den echten Server auf 127.0.0.1 mit echter Datenbank.
@@ -45,6 +48,7 @@ func neu(t *testing.T, starten bool) *umgebung {
 		DB:      db,
 		Lauf:    &suchlauf.Lauf{DB: db, KA: kleinanzeigen.Neu(c), MP: marktplaats.Neu(c), Bewerter: textpruefung.Regelwerk{}},
 		Orte:    kleinanzeigen.Neu(abruf.Neu(300*time.Millisecond, 600*time.Millisecond, nil)),
+		Ortung:  autoscout24.Neu(abruf.Neu(300*time.Millisecond, 600*time.Millisecond, nil)),
 		Log:     d.Logger(0),
 		Datei:   d,
 		Version: "test",
@@ -231,5 +235,128 @@ func TestZeitplan(t *testing.T) {
 	u.s.DB.SetzeEinstellung(EinstZeitsteuerung, "1")
 	if n := u.s.PruefeZeitplan(jetzt); n != 1 {
 		t.Errorf("nach Ablauf: %d", n)
+	}
+}
+
+// Vorlage einlesen: Heimat über AutoScout24, deutscher Ort über die Vorschläge von
+// kleinanzeigen.de (live), danach als Vorlage zurück.
+func TestVorlageEinlesenUndAusgeben(t *testing.T) {
+	u := neu(t, true)
+	text := vorlage.Kopf + `
+art: auto
+name: Focus aus Vorlage
+suchbegriffe: ford focus
+heimat: NL 6049
+max_entfernung_km: 80
+autoscout24: ja
+orte_de: 41372 50
+orte_nl: 6049 60
+preis_max: 6000
+kraftstoff: benzin
+getriebe: schaltung
+motor_bevorzugt:
+  - Ford 1.6 Ti-VCT
+`
+	code, b, _ := u.anfrage(t, "POST", "/api/vorlage", VorlageAnfrage{Text: text}, true)
+	if code != 200 {
+		t.Fatalf("Vorlage: %d %s", code, b)
+	}
+	var a auftrag.Auftrag
+	json.Unmarshal(b, &a)
+	if a.ID == 0 || a.Heimat == nil || a.Heimat.Lat == 0 || len(a.OrteDE) != 1 || !strings.HasPrefix(a.OrteDE[0].Name, "41372 ") || a.OrteDE[0].ID == "" {
+		t.Fatalf("Auftrag aus Vorlage: %+v", a)
+	}
+	code, b, _ = u.anfrage(t, "GET", fmt.Sprintf("/api/auftraege/%d/vorlage", a.ID), nil, false)
+	var aus map[string]string
+	json.Unmarshal(b, &aus)
+	if code != 200 || !strings.Contains(aus["text"], "orte_de: 41372 50") || !strings.Contains(aus["text"], "heimat: NL 6049") ||
+		!strings.Contains(aus["text"], "  - Ford 1.6 Ti-VCT") {
+		t.Fatalf("Auftrag als Vorlage: %d\n%s", code, aus["text"])
+	}
+	// Geänderte Vorlage ersetzt denselben Auftrag
+	neuText := strings.Replace(aus["text"], "max_entfernung_km: 80", "max_entfernung_km: 60", 1)
+	code, b, _ = u.anfrage(t, "POST", "/api/vorlage", VorlageAnfrage{Text: neuText, ID: a.ID}, true)
+	var g auftrag.Auftrag
+	json.Unmarshal(b, &g)
+	if code != 200 || g.ID != a.ID || g.MaxEntfernungKm != 60 {
+		t.Errorf("Ersetzen: %d %s", code, b)
+	}
+	if as, _ := u.s.DB.Auftraege(); len(as) != 1 {
+		t.Errorf("%d Aufträge, erwartet 1", len(as))
+	}
+
+	// Fehler mit Zeilennummern; unscharfer Ortsname wird nicht geraten
+	code, b, _ = u.anfrage(t, "POST", "/api/vorlage", VorlageAnfrage{Text: "art: auto\ngetriebe: halbautomatisch\n"}, true)
+	var vf VorlageFehler
+	json.Unmarshal(b, &vf)
+	if code != http.StatusUnprocessableEntity || len(vf.Zeilen) != 1 || vf.Zeilen[0].Zeile != 2 {
+		t.Errorf("Fehler: %d %s", code, b)
+	}
+	code, b, _ = u.anfrage(t, "POST", "/api/vorlage", VorlageAnfrage{Text: "art: auto\nheimat: NL 6049\norte_de: Elmpt 20\n"}, true)
+	json.Unmarshal(b, &vf)
+	if code != http.StatusUnprocessableEntity || len(vf.Zeilen) != 1 || vf.Zeilen[0].Zeile != 3 {
+		t.Errorf("unscharfer Ort: %d %s", code, b)
+	}
+}
+
+func TestWaehleOrt(t *testing.T) {
+	orte := []kleinanzeigen.Ort{{ID: "1", Name: "Elmstein - Rheinland-Pfalz"}, {ID: "2", Name: "41372 Niederkrüchten"}, {ID: "3", Name: "Heinsberg - Nordrhein-Westfalen"}}
+	if o, err := waehleOrt("41372", orte); err != nil || o.ID != "2" {
+		t.Errorf("PLZ: %+v %v", o, err)
+	}
+	if o, err := waehleOrt("heinsberg", orte); err != nil || o.ID != "3" {
+		t.Errorf("Name: %+v %v", o, err)
+	}
+	if _, err := waehleOrt("Elm", orte); err == nil {
+		t.Error("unscharfer Name angenommen")
+	}
+}
+
+// Der KI-Schlüssel wird gespeichert, aber nie ausgegeben oder protokolliert.
+func TestKIEinstellungen(t *testing.T) {
+	u := neu(t, true)
+	u.s.Lauf.KI = u.s.KIModell
+	for _, v := range []string{"GEMINI_API_KEY", "GOOGLE_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"} {
+		t.Setenv(v, "")
+	}
+	const wert = "testwert-nur-fuer-den-test"
+	code, b, _ := u.anfrage(t, "PUT", "/api/ki", KIAnfrage{Anbieter: "google", Schluessel: wert}, true)
+	if code != 200 || strings.Contains(string(b), wert) {
+		t.Fatalf("PUT /api/ki: %d %s", code, b)
+	}
+	var e Einstellungen
+	json.Unmarshal(b, &e)
+	if !e.KIBereit || e.KIQuelle != "einstellung" || e.KIAnbieter != "google" {
+		t.Errorf("Einstellungen %+v", e)
+	}
+	_, b, _ = u.anfrage(t, "GET", "/api/einstellungen", nil, false)
+	if strings.Contains(string(b), wert) {
+		t.Error("Schlüssel in GET /api/einstellungen")
+	}
+	// Leerer Schlüssel behält den gespeicherten
+	u.anfrage(t, "PUT", "/api/ki", KIAnfrage{Anbieter: "google", Modell: "gemini-2.5-flash"}, true)
+	if k := u.s.kiEinstellung(); k.Schluessel != wert || k.Modell != "gemini-2.5-flash" {
+		t.Errorf("nach Modellwechsel: Modell %q, Schlüssel erhalten %v", k.Modell, k.Schluessel == wert)
+	}
+	// Anbieterwechsel verwirft den Schlüssel; ohne Schlüssel keine KI
+	_, b, _ = u.anfrage(t, "PUT", "/api/ki", KIAnfrage{Anbieter: "anthropic"}, true)
+	json.Unmarshal(b, &e)
+	if e.KIBereit || u.s.kiEinstellung().Schluessel != "" {
+		t.Errorf("nach Anbieterwechsel: %+v", e)
+	}
+	// Umgebungsvariable wird genutzt, wenn nichts gespeichert ist
+	t.Setenv("ANTHROPIC_API_KEY", wert)
+	_, b, _ = u.anfrage(t, "GET", "/api/einstellungen", nil, false)
+	json.Unmarshal(b, &e)
+	if !e.KIBereit || e.KIQuelle != "ANTHROPIC_API_KEY" || strings.Contains(string(b), wert) {
+		t.Errorf("aus Umgebung: %s", b)
+	}
+	if code, _, _ := u.anfrage(t, "PUT", "/api/ki", KIAnfrage{Anbieter: "irgendwer"}, true); code != http.StatusUnprocessableEntity {
+		t.Errorf("unbekannter Anbieter: %d", code)
+	}
+	var log bytes.Buffer
+	u.s.Datei.Exportiere(&log)
+	if strings.Contains(log.String(), wert) {
+		t.Error("Schlüssel in der Logdatei")
 	}
 }

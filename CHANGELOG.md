@@ -2,6 +2,20 @@
 
 Deutsch: [CHANGELOG.de.md](CHANGELOG.de.md)
 
+## Unreleased
+
+- Car search: type "Auto", home location with maximum distance (as the crow flies), vehicle filters fuel, gearbox, first registration, mileage, body type
+- kleinanzeigen.de: category cars with filters, vehicle data from result card and detail page; counter "… Gebrauchtwagen" recognised
+- marktplaats.nl: category Auto's with filters via IDs, vehicle data from the search
+- AutoScout24 connection: postcode lookup, search in Germany and the Netherlands around the home location, detail page, status
+- Engine rules (preferred, exclusion words, only preferred) and plus points
+- Several search terms per profile, separated by commas
+- Re-check of listings no longer found in a run; listings no longer available are hidden
+- Import and export a search profile as text template, instructions for chat language models
+- Optional language model connection (Google Gemini, Anthropic Claude, OpenAI): fill in template, rate listings
+- Data file: vehicle data and ratings; backup copy before the extension
+- marktplaats.nl paging test adapted to short result pages
+
 ## 0.1.0 – 2026-11-14
 
 - kleinanzeigen.de connection: place suggestions, search, detail page, status; result count of following pages checked with tolerance (10 results or 5 %)

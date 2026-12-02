@@ -11,6 +11,7 @@ const zustand = {
   status: null,
   letzterJob: null,
   standardliste: [],
+  kiBereit: false,
 };
 
 // --- Schnittstelle ---
@@ -26,7 +27,11 @@ async function api(methode, pfad, daten) {
   const text = await r.text();
   let json = null;
   try { json = text ? JSON.parse(text) : null; } catch { /* kein JSON */ }
-  if (!r.ok) throw new Error((json && json.fehler) || text || ("HTTP " + r.status));
+  if (!r.ok) {
+    const fehler = new Error((json && json.fehler) || text || ("HTTP " + r.status));
+    fehler.daten = json;
+    throw fehler;
+  }
   return json;
 }
 
@@ -83,6 +88,8 @@ function teile(liste) {
 }
 
 const markTitel = {
+  motor_ausschluss: "Motor-Ausschlusswort",
+  plus: "Pluspunkt",
   ausschluss: "Ausschlusswort",
   verneint: "Ausschlusswort, verneint",
   suchbegriff: "Suchbegriff",
@@ -136,9 +143,43 @@ async function waehle(id) {
 
 // --- Ansicht eines Auftrags ---
 
+const quellName = { kleinanzeigen: "kleinanzeigen.de", marktplaats: "marktplaats.nl", autoscout24: "AutoScout24" };
+
+const aufbauName = { kleinwagen: "Kleinwagen", fliessheck: "Fließheck", kombi: "Kombi", limousine: "Limousine", suv: "SUV", van: "Van", cabrio: "Cabrio", coupe: "Coupé", sonstige: "sonstiger Aufbau" };
+
+function fahrzeugText(f) {
+  if (!f) return "";
+  const t = [];
+  const name = [f.marke, f.modell].filter(Boolean).join(" ");
+  if (name) t.push(name);
+  if (f.motor) t.push(f.motor);
+  if (f.ezJahr) t.push("EZ " + (f.ezMonat ? String(f.ezMonat).padStart(2, "0") + "/" : "") + f.ezJahr);
+  if (f.km) t.push(f.km.toLocaleString("de-DE") + " km");
+  if (f.ps) t.push(f.ps + " PS");
+  if (f.ccm) t.push(f.ccm.toLocaleString("de-DE") + " ccm");
+  if (f.kraftstoff) t.push(f.kraftstoff);
+  if (f.getriebe) t.push(f.getriebe);
+  if (f.aufbau) t.push(aufbauName[f.aufbau] || f.aufbau);
+  if (f.leergewicht) t.push(f.leergewicht.toLocaleString("de-DE") + " kg leer");
+  for (const m of f.merkmale || []) t.push(m);
+  return t.join(" · ");
+}
+
 function zusammenfassung(a) {
   const teile = [];
-  teile.push("„" + a.suchbegriff + "“");
+  if (a.suchbegriff) teile.push("„" + a.suchbegriff + "“");
+  if (a.art === "auto") {
+    const f = a.fahrzeug || {};
+    const auto = ["Auto"];
+    if ((f.kraftstoff || []).length) auto.push(f.kraftstoff.join("/"));
+    if (f.getriebe) auto.push(f.getriebe);
+    if (f.ezVon || f.ezBis) auto.push("EZ " + (f.ezVon || "…") + "–" + (f.ezBis || "…"));
+    if (f.kmMax) auto.push("bis " + f.kmMax.toLocaleString("de-DE") + " km");
+    if ((f.aufbau || []).length) auto.push(f.aufbau.map((x) => aufbauName[x] || x).join("/"));
+    teile.push(auto.join(" "));
+  }
+  if (a.heimat) teile.push("Heimat " + a.heimat.name + (a.maxEntfernungKm ? ", max. " + a.maxEntfernungKm + " km" : ""));
+  if (a.autoscout24) teile.push("AutoScout24");
   const orte = [...(a.orteDE || []).map((o) => o.name.split(" - ")[0] + " +" + o.radiusKm + " km"),
     ...(a.orteNL || []).map((o) => "NL " + o.postleitzahl + " +" + o.radiusKm + " km")];
   if (orte.length) teile.push(orte.join(", "));
@@ -197,7 +238,14 @@ async function zeichneErgebnisse() {
 
 function karte(e) {
   const marken = [];
-  marken.push(el("span", { class: "marke", title: e.quelle }, e.quelle === "kleinanzeigen" ? "kleinanzeigen.de" : "marktplaats.nl"));
+  marken.push(el("span", { class: "marke", title: e.quelle }, quellName[e.quelle] || e.quelle));
+  if (e.motor) {
+    if (e.motor.stufe === "bevorzugt") marken.push(el("span", { class: "marke ok", title: "Regel: " + e.motor.regel }, "Motor bevorzugt"));
+    else if (e.motor.stufe === "ausgeschlossen") marken.push(el("span", { class: "marke gefahr" }, "Motor ausgeschlossen"));
+    else marken.push(el("span", { class: "marke" }, "Motor nicht bewertet"));
+    if ((e.motor.ausschluss || []).length && e.motor.stufe !== "ausgeschlossen") marken.push(el("span", { class: "marke warn", title: "nur im Text" }, "Text nennt " + e.motor.ausschluss.join(", ")));
+    for (const p of e.motor.plus || []) marken.push(el("span", { class: "marke ok" }, "+ " + p));
+  }
   if (e.neu) marken.push(el("span", { class: "marke akzent" }, "neu"));
   if (e.status === "reserviert") marken.push(el("span", { class: "marke warn" }, "reserviert"));
   if (e.status === "geloescht") marken.push(el("span", { class: "marke gefahr" }, "gelöscht"));
@@ -210,7 +258,8 @@ function karte(e) {
 
   const meta = [];
   meta.push([e.plz, e.ort].filter(Boolean).join(" "));
-  if (e.entfernungKm >= 0) meta.push(e.entfernungKm.toLocaleString("de-DE") + " km von " + e.suchort);
+  if (e.heimatKm >= 0) meta.push(e.heimatKm.toLocaleString("de-DE", { maximumFractionDigits: 0 }) + " km Luftlinie ab Heimat");
+  else if (e.entfernungKm >= 0) meta.push(e.entfernungKm.toLocaleString("de-DE") + " km von " + e.suchort);
   if (e.eingestellt) meta.push("eingestellt " + (e.eingestellt.includes("T") ? zeit(e.eingestellt) : e.eingestellt));
   meta.push("gefunden " + zeit(e.erstmals));
   if (e.statusGeprueft) meta.push("Status " + zeit(e.statusGeprueft));
@@ -220,6 +269,9 @@ function karte(e) {
     ? el("button", { type: "button", class: "mini leise", onclick: (ev) => { text.classList.toggle("offen"); ev.target.textContent = text.classList.contains("offen") ? "Text einklappen" : "ganzer Text"; } }, "ganzer Text")
     : null;
   const statusKnopf = el("button", { type: "button", class: "mini", onclick: () => pruefeEine(e, statusKnopf) }, "Status prüfen");
+  const kiKnopf = zustand.kiBereit
+    ? el("button", { type: "button", class: "mini", onclick: () => bewerteEine(e, kiKnopf) }, e.bewertung ? "KI neu bewerten" : "KI-Bewertung")
+    : null;
 
   const klassen = ["karte"];
   if (!e.sichtbar) klassen.push("ausgeblendet");
@@ -229,12 +281,15 @@ function karte(e) {
     el("div", {},
       el("div", { class: "k-titel" }, el("a", { href: e.url, target: "_blank", rel: "noopener noreferrer" }, teile(e.titelTeile))),
       el("div", { class: "marken" }, marken),
+      e.fahrzeug ? el("div", { class: "k-fahrzeug" }, fahrzeugText(e.fahrzeug)) : null,
       el("div", { class: "k-meta" }, meta.join(" · ")),
+      e.bewertung ? el("div", { class: "bewertung", title: "Bewertung durch das Sprachmodell, " + zeit(e.bewertung.zeit) }, e.bewertung.text) : null,
       e.gruende && e.gruende.length ? el("div", { class: "gruende" }, "Ausgeblendet: " + e.gruende.join("; ")) : null,
       text, textKnopf),
     el("div", { class: "k-rechts" },
       el("span", { class: "preis" }, preisText(e)),
       statusKnopf,
+      kiKnopf,
       el("button", { type: "button", class: "mini gefahr", onclick: () => verwerfe(e) }, "Löschen")));
 }
 
@@ -244,6 +299,19 @@ async function pruefeEine(e, knopf) {
   try {
     const r = await api("POST", `/api/auftraege/${zustand.aktiv}/treffer/${e.quelle}/${encodeURIComponent(e.id)}/pruefen`);
     knopf.textContent = { aktiv: "aktiv", reserviert: "reserviert", geloescht: "gelöscht" }[r.status] || r.status;
+    await zeichneErgebnisse();
+  } catch (err) {
+    knopf.textContent = "Fehler";
+    knopf.title = err.message;
+    knopf.disabled = false;
+  }
+}
+
+async function bewerteEine(e, knopf) {
+  knopf.disabled = true;
+  knopf.textContent = "bewerte …";
+  try {
+    await api("POST", `/api/auftraege/${zustand.aktiv}/treffer/${e.quelle}/${encodeURIComponent(e.id)}/bewerten`);
     await zeichneErgebnisse();
   } catch (err) {
     knopf.textContent = "Fehler";
@@ -266,6 +334,10 @@ function neuerAuftrag() {
     ausschlussModus: "titel", standardAktiv: true, standardModus: "titel",
     preis: { suchpreisCent: 0, toleranzArt: "prozent", toleranzWert: 0, mindestpreisCent: 0, vbSpielraum: false, vbProzent: 10 },
     intervallMin: 0, maxSeiten: 4,
+    art: "allgemein", heimat: null, maxEntfernungKm: 0, autoscout24: false,
+    fahrzeug: { kraftstoff: [], getriebe: "", ezVon: 0, ezBis: 0, kmMax: 0, aufbau: [] },
+    motor: { bevorzugt: [], ausschluss: [], nurBevorzugte: false, pluspunkte: [] },
+    beschreibung: "", kiBewertung: false,
   };
 }
 
@@ -289,6 +361,28 @@ function oeffneFormular(a) {
   $("f-standardmodus").value = b.standardModus || "titel";
   $("f-intervall").value = b.intervallMin || 0;
   $("f-seiten").value = b.maxSeiten || 4;
+  $("f-art").value = b.art || "allgemein";
+  const f = b.fahrzeug || {};
+  const m = b.motor || {};
+  $("f-heimat-land").value = (b.heimat && b.heimat.land) || "NL";
+  $("f-heimat-plz").value = (b.heimat && b.heimat.plz) || "";
+  heimatInfo();
+  $("f-maxentfernung").value = b.maxEntfernungKm || 0;
+  $("f-autoscout24").checked = !!b.autoscout24;
+  for (const c of document.querySelectorAll('input[name="kraftstoff"]')) c.checked = (f.kraftstoff || []).includes(c.value);
+  for (const c of document.querySelectorAll('input[name="aufbau"]')) c.checked = (f.aufbau || []).includes(c.value);
+  $("f-getriebe").value = f.getriebe || "";
+  $("f-ezvon").value = f.ezVon || "";
+  $("f-ezbis").value = f.ezBis || "";
+  $("f-kmmax").value = f.kmMax || "";
+  $("f-motor-bevorzugt").value = (m.bevorzugt || []).join("\n");
+  $("f-motor-nur").checked = !!m.nurBevorzugte;
+  $("f-motor-ausschluss").value = (m.ausschluss || []).join(", ");
+  $("f-plus").value = (m.pluspunkte || []).join(", ");
+  $("f-beschreibung").value = b.beschreibung || "";
+  $("f-ki").checked = !!b.kiBewertung;
+  $("f-ki-info").textContent = zustand.kiBereit ? "" : "Kein Sprachmodell eingerichtet (Einstellungen). Die Suchbeschreibung wird trotzdem gespeichert.";
+  artWechsel();
   $("f-ort-eingabe").value = "";
   $("f-plz").value = "";
   zeichneOrte();
@@ -351,7 +445,51 @@ function leseFormular() {
   b.standardModus = $("f-standardmodus").value;
   b.intervallMin = parseInt($("f-intervall").value, 10) || 0;
   b.maxSeiten = parseInt($("f-seiten").value, 10) || 1;
+  b.art = $("f-art").value;
+  b.maxEntfernungKm = parseInt($("f-maxentfernung").value, 10) || 0;
+  b.autoscout24 = $("f-autoscout24").checked;
+  const zahl = (id) => parseInt($(id).value, 10) || 0;
+  b.fahrzeug = {
+    kraftstoff: [...document.querySelectorAll('input[name="kraftstoff"]:checked')].map((c) => c.value),
+    getriebe: $("f-getriebe").value,
+    ezVon: zahl("f-ezvon"), ezBis: zahl("f-ezbis"), kmMax: zahl("f-kmmax"),
+    aufbau: [...document.querySelectorAll('input[name="aufbau"]:checked')].map((c) => c.value),
+  };
+  b.beschreibung = $("f-beschreibung").value.trim();
+  b.kiBewertung = $("f-ki").checked;
+  b.motor = {
+    bevorzugt: $("f-motor-bevorzugt").value.split("\n").map((x) => x.trim()).filter(Boolean),
+    nurBevorzugte: $("f-motor-nur").checked,
+    ausschluss: liste($("f-motor-ausschluss").value),
+    pluspunkte: liste($("f-plus").value),
+  };
   return b;
+}
+
+function artWechsel() {
+  const auto = $("f-art").value === "auto";
+  $("f-auto").hidden = !auto;
+  $("f-suchbegriff-hilfe").textContent = auto
+    ? "Suchbegriffe als „Marke Modell“, durch Komma getrennt (z. B. ford focus, toyota avensis). Leer = alle Marken, nur über die Filter."
+    : "Mehrere Suchbegriffe durch Komma trennen; jeder läuft als eigene Suche.";
+}
+
+function heimatInfo() {
+  const h = zustand.bearbeite && zustand.bearbeite.heimat;
+  $("f-heimat-info").textContent = h ? "Heimat: " + h.name + " (" + h.lat.toFixed(4) + ", " + h.lon.toFixed(4) + ")" : "Keine Heimat gesetzt.";
+}
+
+async function ermittleHeimat() {
+  const land = $("f-heimat-land").value;
+  const plz = $("f-heimat-plz").value.trim();
+  $("f-heimat-info").textContent = "ermittle …";
+  try {
+    zustand.bearbeite.heimat = await api("GET", "/api/heimat?land=" + encodeURIComponent(land) + "&plz=" + encodeURIComponent(plz));
+    if (!(parseInt($("f-maxentfernung").value, 10) > 0)) $("f-maxentfernung").value = 100;
+    heimatInfo();
+  } catch (e) {
+    $("f-heimat-info").textContent = e.message;
+  }
 }
 
 async function speichere(ev) {
@@ -442,6 +580,66 @@ function fuegePlzHinzu() {
   zeichneOrte();
 }
 
+// --- Vorlage ---
+
+let vorlageFuer = 0; // Auftrag, der ersetzt werden kann
+let vorlageTexte = null;
+
+async function vorlageTexteHolen() {
+  if (!vorlageTexte) vorlageTexte = await api("GET", "/api/vorlage");
+  return vorlageTexte;
+}
+
+async function oeffneVorlage(id) {
+  vorlageFuer = id || 0;
+  $("v-fehler").hidden = true;
+  $("v-info").textContent = "";
+  $("btn-v-ersetzen").hidden = !vorlageFuer;
+  $("v-titel").textContent = vorlageFuer ? "Auftrag als Vorlage" : "Auftrag aus Vorlage";
+  $("v-text").value = vorlageFuer ? (await api("GET", "/api/auftraege/" + vorlageFuer + "/vorlage")).text : (await vorlageTexteHolen()).leer;
+  try {
+    const e = await api("GET", "/api/einstellungen");
+    $("v-ki").hidden = !e.kiBereit;
+  } catch { $("v-ki").hidden = true; }
+  $("dlg-vorlage").showModal();
+  $("v-text").focus();
+}
+
+async function kopiere(text, wofuer) {
+  try {
+    await navigator.clipboard.writeText(text);
+    $("v-info").textContent = wofuer + " in die Zwischenablage kopiert.";
+  } catch {
+    $("v-text").value = text;
+    $("v-text").select();
+    $("v-info").textContent = wofuer + " steht im Textfeld und ist markiert (Strg+C).";
+  }
+}
+
+function zeigeVorlageFehler(e) {
+  const zeilen = e.daten && e.daten.zeilen;
+  $("v-fehler").textContent = zeilen && zeilen.length
+    ? zeilen.map((z) => (z.zeile ? "Zeile " + z.zeile + ": " : "") + z.text).join("\n")
+    : e.message;
+  $("v-fehler").hidden = false;
+}
+
+async function vorlageUebernehmen(ersetzen) {
+  $("v-fehler").hidden = true;
+  $("v-info").textContent = "prüfe Vorlage, ermittle Orte …";
+  try {
+    const g = await api("POST", "/api/vorlage", { text: $("v-text").value, id: ersetzen ? vorlageFuer : 0 });
+    $("v-info").textContent = "";
+    $("dlg-vorlage").close();
+    zustand.aktiv = g.id;
+    await ladeAuftraege();
+    await zeichneAnsicht();
+  } catch (e) {
+    $("v-info").textContent = "";
+    zeigeVorlageFehler(e);
+  }
+}
+
 // --- Status und Aktionen ---
 
 async function aktualisiereStatus() {
@@ -474,9 +672,40 @@ async function oeffneEinstellungen() {
   $("e-zeit").checked = e.zeitsteuerung;
   $("e-desktop").checked = e.desktop;
   $("e-ton").checked = e.ton;
+  zeigeKI(e);
   const v = await api("GET", "/api/version");
   $("e-info").textContent = "Version " + v.version;
   $("dlg-einstellungen").showModal();
+}
+
+function zeigeKI(e) {
+  zustand.kiBereit = !!e.kiBereit;
+  $("e-ki-anbieter").value = e.kiAnbieter || "google";
+  $("e-ki-modell").value = e.kiModell || "";
+  $("e-ki-schluessel").value = "";
+  $("e-ki-schluessel").placeholder = e.kiQuelle === "einstellung" ? "gespeichert – leer lassen, um ihn zu behalten"
+    : e.kiQuelle ? "aus Umgebungsvariable " + e.kiQuelle : "nicht gesetzt";
+  $("e-ki-info").textContent = e.kiBereit ? "Sprachmodell eingerichtet." : "Kein Schlüssel – das Programm arbeitet ohne Sprachmodell.";
+}
+
+async function speichereKI(extra) {
+  const e = await api("PUT", "/api/ki", Object.assign({
+    anbieter: $("e-ki-anbieter").value, modell: $("e-ki-modell").value.trim(), schluessel: $("e-ki-schluessel").value.trim(),
+  }, extra || {}));
+  zeigeKI(e);
+  return e;
+}
+
+async function kiAktion(knopf, aktion) {
+  knopf.disabled = true;
+  $("e-ki-info").textContent = "…";
+  try {
+    $("e-ki-info").textContent = await aktion();
+  } catch (err) {
+    $("e-ki-info").textContent = err.message;
+  } finally {
+    knopf.disabled = false;
+  }
 }
 
 async function speichereEinstellungen() {
@@ -507,10 +736,56 @@ function verbinde() {
   $("f-ort-eingabe").addEventListener("keydown", vorschlagTaste);
   $("f-ort-eingabe").addEventListener("blur", () => setTimeout(schliesseVorschlaege, 150));
   $("btn-plz-add").addEventListener("click", fuegePlzHinzu);
+  $("f-art").addEventListener("change", artWechsel);
+  $("btn-heimat").addEventListener("click", ermittleHeimat);
+  $("f-heimat-plz").addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); ermittleHeimat(); } });
   $("f-plz").addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); fuegePlzHinzu(); } });
   for (const id of ["f-suchpreis", "f-toleranz", "f-toleranzart", "f-vb", "f-vbprozent"]) $(id).addEventListener("input", preisInfo);
   $("btn-einstellungen").addEventListener("click", oeffneEinstellungen);
+  $("btn-vorlage").addEventListener("click", () => oeffneVorlage(0));
+  $("btn-als-vorlage").addEventListener("click", () => oeffneVorlage(zustand.aktiv));
+  $("btn-v-leer").addEventListener("click", async () => { $("v-text").value = (await vorlageTexteHolen()).leer; });
+  $("btn-v-anleitung").addEventListener("click", async () => kopiere((await vorlageTexteHolen()).anleitung, "Anleitung"));
+  $("btn-v-kopieren").addEventListener("click", () => kopiere($("v-text").value, "Text"));
+  $("btn-v-neu").addEventListener("click", () => vorlageUebernehmen(false));
+  $("btn-v-ersetzen").addEventListener("click", () => vorlageUebernehmen(true));
   for (const id of ["e-zeit", "e-desktop", "e-ton"]) $(id).addEventListener("change", speichereEinstellungen);
+  $("btn-ki-speichern").addEventListener("click", (ev) => kiAktion(ev.target, async () => {
+    const e = await speichereKI();
+    return e.kiBereit ? "Gespeichert." : "Gespeichert, aber kein Schlüssel vorhanden.";
+  }));
+  $("btn-ki-loeschen").addEventListener("click", (ev) => kiAktion(ev.target, async () => {
+    await speichereKI({ schluessel: "", schluesselLoeschen: true });
+    return "Schlüssel gelöscht.";
+  }));
+  $("btn-ki-modelle").addEventListener("click", (ev) => kiAktion(ev.target, async () => {
+    await speichereKI();
+    const r = await api("GET", "/api/ki/modelle");
+    $("e-ki-modelle").replaceChildren(...r.modelle.map((m) => el("option", { value: m })));
+    if (!$("e-ki-modell").value && r.standard) $("e-ki-modell").value = r.standard;
+    return r.modelle.length + " Modelle verfügbar" + (r.standard ? ", Standard: " + r.standard : "") + ".";
+  }));
+  $("btn-ki-test").addEventListener("click", (ev) => kiAktion(ev.target, async () => {
+    await speichereKI();
+    const r = await api("POST", "/api/ki/test");
+    return "Antwort von " + r.modell + ": " + r.antwort;
+  }));
+  $("btn-v-ki").addEventListener("click", async (ev) => {
+    ev.target.disabled = true;
+    $("v-fehler").hidden = true;
+    $("v-info").textContent = "Sprachmodell füllt die Vorlage aus …";
+    try {
+      const r = await api("POST", "/api/ki/vorlage", { beschreibung: $("v-beschreibung").value });
+      $("v-text").value = r.text;
+      $("v-info").textContent = "Ausgefüllt von " + r.modell + ". Bitte prüfen, dann anlegen.";
+      if (r.zeilen.length) zeigeVorlageFehler({ daten: { zeilen: r.zeilen } });
+    } catch (err) {
+      $("v-info").textContent = "";
+      zeigeVorlageFehler(err);
+    } finally {
+      ev.target.disabled = false;
+    }
+  });
   $("btn-meldungtest").addEventListener("click", async () => {
     const r = await api("POST", "/api/meldung-test");
     $("e-info").textContent = r.ok ? "Meldung und Ton ausgegeben." : r.fehler.join("; ");
@@ -526,6 +801,7 @@ async function start() {
   verbinde();
   try { zustand.standardliste = await api("GET", "/api/standardliste"); } catch { zustand.standardliste = []; }
   $("f-standardliste").textContent = "Standardliste: " + zustand.standardliste.join(", ");
+  try { zustand.kiBereit = !!(await api("GET", "/api/einstellungen")).kiBereit; } catch { zustand.kiBereit = false; }
   await ladeAuftraege();
   if (zustand.auftraege.length) await waehle([...zustand.auftraege].sort((a, b) => a.name.localeCompare(b.name, "de"))[0].id);
   await aktualisiereStatus();

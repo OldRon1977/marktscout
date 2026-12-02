@@ -1,6 +1,6 @@
 # Marktscout
 
-Searches **kleinanzeigen.de** and **marktplaats.nl** in several places at once, filters results by keywords and price, and reports new listings. Runs portably from a USB stick on Linux and Windows, without installation.
+Searches **kleinanzeigen.de**, **marktplaats.nl** and, for cars, **AutoScout24** in several places at once, filters results by keywords and price, and reports new listings. Runs portably from a USB stick on Linux and Windows, without installation.
 
 Deutsch: [README.de.md](README.de.md)
 
@@ -10,6 +10,9 @@ Deutsch: [README.de.md](README.de.md)
 - **Keywords:** required and excluded words, checked in title and full listing text. Excluded words can mark, filter by title or hard-filter. Negations ("kein Tausch", "nicht defekt") are recognised. A rule set recognises comparisons such as "fast wie eine RTX 2080".
 - **Price:** target price with tolerance in % or €, minimum price, negotiation margin for negotiable listings.
 - **Offers only:** "wanted" listings are excluded.
+- **Car search:** home location with maximum distance (as the crow flies), filters for fuel, gearbox, first registration, mileage and body type, engine rules (preferred / excluded) and plus points; AutoScout24 for Germany and the Netherlands.
+- **Template:** search profile as fillable text, filled in by hand or with ChatGPT or similar, back into the program; errors with line numbers.
+- **Language model (optional):** Google Gemini, Anthropic Claude or OpenAI fills in the template and rates listings (engine, reliability, risks, maintenance, price).
 - **Result list** grouped by the listing's location, sorted by price, without duplicates; new, reserved and deleted listings labelled.
 - **Saved listings** can be re-checked (active / reserved / deleted) and deleted.
 - **Saved search profiles**, editable at any time.
@@ -45,6 +48,7 @@ Requires Go (version in [go.mod](go.mod)); UI tests additionally require Node.js
 
 ```sh
 go test ./...                       # all Go tests, including live tests against the real sites
+                                    # (language models only with GEMINI_API_KEY etc. in the environment)
 npm ci && npx playwright test       # UI tests: real program in a real browser
 sh scripts/build.sh                 # dist/marktscout-linux-amd64, dist/marktscout-windows-amd64.exe
 go run ./cmd/marktscout -daten /tmp/ms-daten   # start from source
@@ -56,9 +60,9 @@ Structure of the code: [docs/en/ARCHITECTURE.md](docs/en/ARCHITECTURE.md). How t
 
 ## Usage notice
 
-kleinanzeigen.de and marktplaats.nl offer no public API. The tool requests the pages the way a browser does and pauses 2–4 seconds between requests to the same site. The sites' terms of use restrict automated access. Use at your own risk; intended for private use.
+kleinanzeigen.de, marktplaats.nl and AutoScout24 offer no public API. The tool requests the pages the way a browser does and pauses 2–4 seconds between requests to the same site. The sites' terms of use restrict automated access. Use at your own risk; intended for private use.
 
-This project is not affiliated with kleinanzeigen.de or marktplaats.nl.
+This project is not affiliated with kleinanzeigen.de, marktplaats.nl or AutoScout24.
 
 ## Contributing
 
